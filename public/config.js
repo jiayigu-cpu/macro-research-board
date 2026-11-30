@@ -20,8 +20,8 @@ window.MACRO_CFG = {
   ],
 
   axis: [
-    { k: 'growth', n: '增长', short: '增长', dir: '工业增加值同比 3MA 方向，或 PMI 连续 2 月 > 50' },
-    { k: 'inflation', n: '通胀', short: '通胀', dir: '0.4×CPI + 0.6×PPI，3MA 方向' },
+    { k: 'growth', n: '增长', short: '增长', dir: '三票多数决：IAV 3MA 环比 / PMI 连续两月位置 / 螺纹钢对 60 日线' },
+    { k: 'inflation', n: '通胀', short: '通胀', dir: '0.4×CPI + 0.6×PPI，3MA 对 3 期前' },
     { k: 'liquidity', n: '流动性', short: '流动性', dir: 'M1−M2 上行，或 M1−PPI 高于历史中位' }
   ],
 

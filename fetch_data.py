@@ -781,19 +781,120 @@ data["factors"]["mkt"] = MKT
 time.sleep(1)
 
 
-def turnover_block():
-    # 成交额直接用东财「成交额」字段（单位：元）。
-    # 旧版用腾讯日线的 amount 字段，那是成交量（手），换算出的「亿元」口径不准，且当天不更新。
-    # 东财 akshare 接口被风控时由 idx_daily 直连 push2his 兜底（同为东财口径）。
+# ---------------------------------------------------------------------
+# 两市成交额：交易所官方优先（上交所 + 深交所日度统计），东财回退
+# ---------------------------------------------------------------------
+TR_CACHE = os.path.join(BASE, "turnover_cache.json")
+TR_BUDGET = 240          # 官方源单轮补齐的时间上限（秒），防止接口卡死拖住整轮抓数
+TR_MIN_DAYS = 120        # 少于这么多天视为官方源不可用，改走东财
+
+
+def _tr_cache_load():
+    try:
+        with open(TR_CACHE, encoding="utf-8") as f:
+            return {str(k): float(v) for k, v in (json.load(f) or {}).items()}
+    except Exception:
+        return {}
+
+
+def _tr_cache_save(cache):
+    try:
+        with open(TR_CACHE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, sort_keys=True)
+    except Exception:
+        pass
+
+
+def _trade_calendar(n):
+    """最近 n 个交易日。用新浪上证指数日线的日期，天然不含节假日，不给交易所发无效请求。"""
+    df = ak.stock_zh_index_daily(symbol="sh000001")
+    d = pd.to_datetime(df["date"]).dt.strftime("%Y%m%d")
+    return d.tail(n).tolist()
+
+
+def _official_turnover_day(d):
+    """单日两市股票成交额（亿元）：上交所「股票」成交金额 + 深交所「股票」成交金额。"""
+    sse = ak.stock_sse_deal_daily(date=d)
+    r = sse[sse["单日情况"] == "成交金额"]
+    sse_yi = float(r["股票"].iloc[0])
+    sz = ak.stock_szse_summary(date=d)
+    r2 = sz[sz["证券类别"] == "股票"]
+    sz_yi = float(r2["成交金额"].iloc[0]) / 1e8
+    if not (sse_yi > 0 and sz_yi > 0):
+        raise RuntimeError("成交额为零：" + d)
+    return round(sse_yi + sz_yi, 2)
+
+
+def total_amount_official(n=760):
+    """交易所官方口径的两市成交额。逐日补齐并落缓存：首次约 3–4 分钟，之后每天只补 1 天。"""
+    cache = _tr_cache_load()
+    days = _trade_calendar(n)
+    miss = [d for d in days if d not in cache]
+    t0, added = time.time(), 0
+    for d in miss:
+        if time.time() - t0 > TR_BUDGET:
+            print(f"[warn] 官方成交额补齐用时到顶，本轮停在 {d}（下轮继续）")
+            break
+        try:
+            cache[d] = _official_turnover_day(d)
+            added += 1
+        except Exception:
+            continue
+        time.sleep(0.05)
+    if added:
+        _tr_cache_save(cache)
+    rows = [(d, cache[d]) for d in days if d in cache]
+    if len(rows) < TR_MIN_DAYS:
+        raise RuntimeError(f"官方成交额仅取到 {len(rows)} 天（应 {len(days)} 天）")
+    df = pd.DataFrame(rows, columns=["date", "amount_yi"])
+    df["date"] = pd.to_datetime(df["date"])
+    return df.sort_values("date").reset_index(drop=True)
+
+
+def total_amount_em():
     sh = idx_daily("000001")[["date", "amount"]]
     sz = idx_daily("399001")[["date", "amount"]]
-    m = pd.merge(sh, sz, on="date", suffixes=("_sh", "_sz"))
-    m = m.dropna().sort_values("date").reset_index(drop=True)
-    amt = (m["amount_sh"].astype(float) + m["amount_sz"].astype(float)) / 1e8
+    m = pd.merge(sh, sz, on="date", suffixes=("_sh", "_sz")).dropna()
+    m = m.sort_values("date").reset_index(drop=True)
+    m["amount_yi"] = (m["amount_sh"].astype(float) + m["amount_sz"].astype(float)) / 1e8
+    return m[["date", "amount_yi"]]
+
+
+def hs300_amount_official(start, end):
+    """中证指数官网：沪深 300 成交金额（亿元），官方口径，可一次取区间。"""
+    df = ak.stock_zh_index_hist_csindex(symbol="000300", start_date=start, end_date=end)
+    out = pd.DataFrame({"date": pd.to_datetime(df["日期"]),
+                        "a3": pd.to_numeric(df["成交金额"], errors="coerce")})
+    return out.dropna().sort_values("date").reset_index(drop=True)
+
+
+def hs300_amount_em():
+    h3 = idx_daily("000300")[["date", "amount"]]
+    return pd.DataFrame({"date": h3["date"], "a3": h3["amount"].astype(float) / 1e8})
+
+
+def turnover_block():
+    """两市成交额与换手集中度。
+
+    主源：交易所官方日度统计——上交所「股票成交金额」+ 深交所「股票成交金额」，
+    及中证指数官网的沪深 300 成交金额。官方源不受东财风控影响，逐日补齐后落缓存。
+    回退：东方财富（akshare index_zh_a_hist，被拒连时直连 push2his），口径与官方差 ~0.1%。
+    注意：新浪/腾讯日线的 amount 是成交量（手），不能替代成交额。
+    """
+    try:
+        m = total_amount_official()
+        h3 = hs300_amount_official(m["date"].iloc[0].strftime("%Y%m%d"),
+                                   TODAY.strftime("%Y%m%d"))
+        src = "上交所 + 深交所 官方日度成交概况 / 中证指数（沪深300）"
+    except Exception as e:
+        print("[warn] 官方成交额源不可用，回退东财：" + str(e)[:90])
+        m = total_amount_em()
+        h3 = hs300_amount_em()
+        src = "东方财富（官方源回退）"
+    m = m.sort_values("date").reset_index(drop=True)
+    amt = m["amount_yi"].astype(float).reset_index(drop=True)
     ma20 = amt.rolling(20).mean()
     # 换手集中度：沪深 300 成交额占两市比重（大盘拥挤 / 抱团程度代理）
-    h3 = idx_daily("000300")[["date", "amount"]]
-    h3["a3"] = h3["amount"].astype(float) / 1e8
     a3 = h3.set_index("date")["a3"].reindex(m["date"]).ffill()
     conc = pd.Series(a3.values / amt.values * 100, index=m.index).dropna()
     tailc = conc.tail(250)
@@ -812,7 +913,7 @@ def turnover_block():
             "ma20_pctile_3y": pctile(amt.tail(750), float(ma20.iloc[-1])),
             "conc_pct": round(conc_now, 1) if conc_now is not None else None,
             "conc_pctile_3y": conc_pct,
-            "src": "东方财富 / 中证指数"}
+            "src": src}
 
 
 TO = block("turnover", turnover_block) or {}

@@ -193,19 +193,54 @@ def build_axes(SER):
     M["infl_comp"] = comp
     surplus_med = statistics.median([v for v in M["surplus_m1ppi"] if v is not None])
 
-    def bits_at(j):
-        g_dir, g_d = direction(M["iav"], cj(j, "iav"), 3, 3, 0.05)
+    # 螺纹钢：每月最后一个交易日的收盘与 60 日均线（增长三票里的高频票）
+    rb_close = {str(p[0])[:7]: p[1] for p in _pts(SER, "rb")}
+    rb_ma60 = {str(p[0])[:7]: p[1] for p in _pts(SER, "rb_ma60")}
+
+    def growth_vote(j):
+        """增长三票多数决。
+
+        ① 工业增加值同比 3 月均线「环比」方向（本期 ma3 vs 上期 ma3，盯拐点、不盯半年趋势）
+        ② PMI 连续两个月在荣枯线同侧
+        ③ 螺纹钢主力对 60 日均线（高频领先，月度取当月最后一个交易日）
+        同向 ≥2 票定方向；否则判走平（记 0，与下行同侧），并在 note 里写明分歧。
+        """
+        d1, _ = direction(M["iav"], cj(j, "iav"), 3, 1, 0.05)
+        v1 = 1 if d1 == "up" else (-1 if d1 == "down" else 0)
         jp = cj(j, "pmi")
-        pmi2 = (M["pmi"][jp] is not None and M["pmi"][jp] > 50
-                and jp >= 1 and M["pmi"][jp - 1] is not None and M["pmi"][jp - 1] > 50)
-        g = 1 if (g_dir == "up" or pmi2) else 0
+        pn = M["pmi"][jp]
+        pp = M["pmi"][jp - 1] if jp >= 1 else None
+        if pn is None or pp is None:
+            v2 = None
+        elif pn > 50 and pp > 50:
+            v2 = 1
+        elif pn < 50 and pp < 50:
+            v2 = -1
+        else:
+            v2 = 0
+        mo = months[j]
+        rc, rm = rb_close.get(mo), rb_ma60.get(mo)
+        v3 = None if (rc is None or rm is None) else (1 if rc > rm else -1)
+        votes = [v for v in (v1, v2, v3) if v is not None]
+        n_up, n_dn = votes.count(1), votes.count(-1)
+        z = {"iav": v1, "pmi": v2, "rb": v3, "n_up": n_up, "n_dn": n_dn,
+             "iav_dir": d1, "pmi_now": pn, "pmi_prev": pp,
+             "rb_price": rc, "rb_ma60": rm}
+        if n_up >= 2 and n_up > n_dn:
+            return 1, "up", z
+        if n_dn >= 2 and n_dn > n_up:
+            return 0, "down", z
+        return 0, "flat", z
+
+    def bits_at(j):
+        g, g_dir, gv = growth_vote(j)
         i_dir, i_d = direction(M["infl_comp"], cj(j, "cpi", "ppi"), 3, 3, 0.05)
         inf = 1 if i_dir == "up" else 0
         js = cj(j, "scissors", "surplus_m1ppi")
         l_dir, l_d = direction(M["scissors"], js, 3, 3, 0.05)
         lvl = M["surplus_m1ppi"][js] is not None and M["surplus_m1ppi"][js] > surplus_med
         liq = 1 if (l_dir == "up" or (l_dir == "flat" and lvl) or (lvl and l_dir != "down")) else 0
-        return g, inf, liq, {"g_dir": g_dir, "g_delta": g_d, "pmi2": pmi2,
+        return g, inf, liq, {"g_dir": g_dir, "g_votes": gv,
                              "i_dir": i_dir, "i_delta": i_d,
                              "l_dir": l_dir, "l_delta": l_d, "liq_level": lvl}
 
@@ -216,6 +251,25 @@ def build_axes(SER):
     # 展示值统一指向各轴的真实发布月
     gi, gp = cj(i, "iav"), cj(i, "pmi")
     ii, si = cj(i, "cpi", "ppi"), cj(i, "scissors", "surplus_m1ppi")
+
+    def growth_note(gv):
+        p1 = (f"① 工业增加值同比 {rnd(M['iav'][gi])}%（{months[gi]}，"
+              f"3 月均线环比{dirstr(gv['iav_dir'])}）")
+        if gv["pmi"] is None:
+            p2 = "② PMI 缺数据"
+        elif gv["pmi"] == 1:
+            p2 = f"② PMI {rnd(gv['pmi_now'])}（{months[gp]}），连续 2 月在荣枯线上"
+        elif gv["pmi"] == -1:
+            p2 = f"② PMI {rnd(gv['pmi_now'])}（{months[gp]}），连续 2 月在荣枯线下"
+        else:
+            p2 = f"② PMI {rnd(gv['pmi_now'])}（{months[gp]}），两月未同处一侧（含卡 50），记中性"
+        if gv["rb"] is None:
+            p3 = "③ 螺纹钢缺数据"
+        else:
+            p3 = (f"③ 螺纹钢 {gv['rb_price']:.0f} 对 60 日线 {gv['rb_ma60']:.0f}，"
+                  + ("在上方" if gv["rb"] == 1 else "在下方"))
+        verdict = {"up": "上行", "down": "下行"}.get(now["g_dir"], "走平（无多数）")
+        return f"三票 {gv['n_up']}:{gv['n_dn']} → {verdict}；" + "；".join([p1, p2, p3])
 
     # 12 个月轨迹
     trail = []
@@ -234,13 +288,15 @@ def build_axes(SER):
 
     axes = {
         "growth": {
-            "direction": "up" if g else "down",
-            "label": "增长" + ("上行" if g else "下行"),
+            "direction": now["g_dir"],
+            "label": "增长" + {"up": "上行", "down": "下行"}.get(now["g_dir"], "走平"),
             "value": rnd(M["iav"][gi]), "asof": months[gi],
             "pmi": rnd(M["pmi"][gp]),
-            "note": f"工业增加值同比 {rnd(M['iav'][gi])}%（{months[gi]}，3 月均线{dirstr(now['g_dir'])}）"
-                    f"；PMI {rnd(M['pmi'][gp])}（{months[gp]}）" + ("，连续 2 月荣枯线上" if now["pmi2"] else "，荣枯线下"),
-            "rule": "工业增加值同比 3 月均线方向向上，或 PMI 连续 2 个月 > 50，判为增长上行",
+            "votes": now["g_votes"],
+            "note": growth_note(now["g_votes"]),
+            "rule": "三票多数决：① 工业增加值同比 3 月均线环比方向（本期 ma3 vs 上期 ma3）"
+                    "② PMI 连续两个月同处 50 上方或下方（恰为 50 记中性）③ 螺纹钢主力对 60 日均线；"
+                    "同向 ≥2 票定方向，否则判走平并记 0（与下行同侧）",
             "series": "iav",
         },
         "inflation": {

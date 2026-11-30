@@ -264,7 +264,8 @@
     const mv = MV(), oct = mv.octant || {}, ax = mv.axes || {};
     const rows = (CFG.axis || []).map(function (a) {
       const x = ax[a.k] || {};
-      const tone = x.direction === 'up' ? 'up' : 'down';
+      const dir = x.direction;
+      const tone = dir === 'up' ? 'up' : (dir === 'flat' ? 'mid' : 'down');
       return '<tr><td>' + a.n + '</td><td class="' + tone + '">' + esc(x.label || '待定') + '</td>' +
         '<td>' + esc(x.note || '—') + '</td></tr>';
     }).join('');
@@ -390,8 +391,11 @@
     const ax = (MV().axes || {})[k];
     if (!ax) return st;
     const up = ax.direction === 'up';
-    const short = k === 'liquidity' ? (up ? '宽松' : '收紧') : (up ? '上行' : '下行');
-    const tone = k === 'inflation' ? (up ? 'neg' : 'pos') : (up ? 'pos' : 'neg');
+    const flat = ax.direction === 'flat';
+    const short = k === 'liquidity'
+      ? (flat ? '持平' : (up ? '宽松' : '收紧'))
+      : (flat ? '走平' : (up ? '上行' : '下行'));
+    const tone = flat ? 'mid' : (k === 'inflation' ? (up ? 'neg' : 'pos') : (up ? 'pos' : 'neg'));
     return { label: short, tone: tone, note: ax.note };
   }
 

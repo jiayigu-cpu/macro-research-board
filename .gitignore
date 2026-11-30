@@ -14,5 +14,8 @@ _test_data.json
 .shots/
 __pycache__/
 
+# 成交额日度缓存（官方源增量补齐用，机器各异，不入库）
+turnover_cache.json
+
 # 工作台本地记忆与自动化记录（含运维信息，不外发）
 .workbuddy/
