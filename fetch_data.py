@@ -4,7 +4,7 @@ akshare 取数 → 六维指标 + 宏观因子 + 时序序列 → data.json
 原则：每个数据集只拉一次，同时产出「当前读数」与「走势序列」；
 取不到真实数据的一律标 pending，绝不填估计值。
 """
-import json, os, re, time, traceback, io, urllib.request
+import json, os, re, time, traceback, io, urllib.request, urllib.parse
 from datetime import datetime, timedelta
 import akshare as ak
 import pandas as pd
@@ -167,6 +167,46 @@ def em_index(code, days=1200):
                             "成交量": "volume", "成交额": "amount"})
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date").reset_index(drop=True)
+
+
+EM_KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+
+
+def em_index_direct(code, days=1200):
+    """直连东财 push2his 取指数日线，字段 f51..f57 = 日期/开/收/高/低/成交量/成交额。
+
+    akshare 的 index_zh_a_hist 偶发被风控（RemoteDisconnected: Remote end closed），
+    此时走本函数回退，口径与其一致：amount 单位为元，收盘后当日即返回。
+    """
+    secid = ("0." if code.startswith("399") else "1.") + code
+    beg = (TODAY - timedelta(days=days)).strftime("%Y%m%d")
+    qs = urllib.parse.urlencode({
+        "secid": secid, "klt": 101, "fqt": 0, "beg": beg, "end": "20500101",
+        "fields1": "f1,f2,f3", "fields2": "f51,f52,f53,f54,f55,f56,f57",
+    })
+    req = urllib.request.Request(EM_KLINE_URL + "?" + qs,
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        payload = json.loads(r.read().decode("utf-8"))
+    kl = ((payload or {}).get("data") or {}).get("klines") or []
+    if not kl:
+        raise RuntimeError("push2his 返回空 klines：" + code)
+    df = pd.DataFrame([x.split(",") for x in kl],
+                      columns=["date", "open", "close", "high", "low", "volume", "amount"])
+    for c in ("open", "close", "high", "low", "volume", "amount"):
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df["date"] = pd.to_datetime(df["date"])
+    return df.sort_values("date").reset_index(drop=True)
+
+
+def idx_daily(code, days=1200):
+    """优先 akshare，失败改直连东财；成交额类指标不能退到新浪/腾讯（只有成交量）。"""
+    try:
+        return em_index(code, days)
+    except Exception as e:
+        print("[warn] 东财 akshare 指数接口失败，改直连 push2his：" + str(e)[:70])
+        data["sources"]["index_daily"] = "东方财富 push2his（akshare 失败回退）"
+        return em_index_direct(code, days)
 
 
 def get_hs():
@@ -744,14 +784,15 @@ time.sleep(1)
 def turnover_block():
     # 成交额直接用东财「成交额」字段（单位：元）。
     # 旧版用腾讯日线的 amount 字段，那是成交量（手），换算出的「亿元」口径不准，且当天不更新。
-    sh = em_index("000001")[["date", "amount"]]
-    sz = em_index("399001")[["date", "amount"]]
+    # 东财 akshare 接口被风控时由 idx_daily 直连 push2his 兜底（同为东财口径）。
+    sh = idx_daily("000001")[["date", "amount"]]
+    sz = idx_daily("399001")[["date", "amount"]]
     m = pd.merge(sh, sz, on="date", suffixes=("_sh", "_sz"))
     m = m.dropna().sort_values("date").reset_index(drop=True)
     amt = (m["amount_sh"].astype(float) + m["amount_sz"].astype(float)) / 1e8
     ma20 = amt.rolling(20).mean()
     # 换手集中度：沪深 300 成交额占两市比重（大盘拥挤 / 抱团程度代理）
-    h3 = em_index("000300")[["date", "amount"]]
+    h3 = idx_daily("000300")[["date", "amount"]]
     h3["a3"] = h3["amount"].astype(float) / 1e8
     a3 = h3.set_index("date")["a3"].reindex(m["date"]).ffill()
     conc = pd.Series(a3.values / amt.values * 100, index=m.index).dropna()

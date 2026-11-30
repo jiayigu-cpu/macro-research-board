@@ -48,7 +48,12 @@ def _map(SER, key, monthly=False):
 
 
 def align_monthly(SER, keys):
-    """把多条月频序列对齐到同一组月份，缺失按前值结转（发布节奏不同导致的空洞不算变化）。"""
+    """把多条月频序列对齐到同一组月份，缺失按前值结转（发布节奏不同导致的空洞不算变化）。
+
+    注意：结转会产生「尾部伪观测」——某月只有 PMI 已发布，工业增加值/PPI 被前值填满，
+    此时 months 末位领先于真实发布进度。方向类判定必须用 tail_idx() 取共同真实末位，
+    否则重复值会把 3 月均线拉平，误判为「走平」。
+    """
     maps = {k: _map(SER, k, True) for k in keys}
     months = sorted({m for k in keys for m in maps[k]})
     out = {}
@@ -60,6 +65,26 @@ def align_monthly(SER, keys):
             arr.append(last)
         out[k] = arr
     return months, out
+
+
+def real_tail(SER, keys):
+    """各序列最后一个真实观测月份（前值结转不算）。"""
+    out = {}
+    for k in keys:
+        ms = sorted(_map(SER, k, True).keys())
+        if ms:
+            out[k] = ms[-1]
+    return out
+
+
+def tail_idx(real, months, keys):
+    """months 中这些序列都已有真实观测的最后一个索引。"""
+    idx = len(months) - 1
+    for k in keys:
+        mo = real.get(k)
+        if mo in months:
+            idx = min(idx, months.index(mo))
+    return idx
 
 
 def ma_at(arr, i, n):
@@ -155,20 +180,30 @@ def build_axes(SER):
     if len(months) < 12:
         return None, None, None
     i = len(months) - 1
+    # 各轴按自己的真实发布进度判定：PMI 每月末先出，工业增加值/CPI/PPI 要等到次月中旬，
+    # 不做 clamp 时尾部结转值会让均线方向钝化，三轴与卦限会提前一个月误跳。
+    real = real_tail(SER, keys)
+    ridx = {k: (months.index(mo) if mo in months else len(months) - 1) for k, mo in real.items()}
+
+    def cj(j, *ks):
+        return min([j] + [ridx[k] for k in ks if k in ridx])
+
     comp = [None if (c is None or p is None) else 0.4 * c + 0.6 * p
             for c, p in zip(M["cpi"], M["ppi"])]
     M["infl_comp"] = comp
     surplus_med = statistics.median([v for v in M["surplus_m1ppi"] if v is not None])
 
     def bits_at(j):
-        g_dir, g_d = direction(M["iav"], j, 3, 3, 0.05)
-        pmi2 = (M["pmi"][j] is not None and M["pmi"][j] > 50
-                and j >= 1 and M["pmi"][j - 1] is not None and M["pmi"][j - 1] > 50)
+        g_dir, g_d = direction(M["iav"], cj(j, "iav"), 3, 3, 0.05)
+        jp = cj(j, "pmi")
+        pmi2 = (M["pmi"][jp] is not None and M["pmi"][jp] > 50
+                and jp >= 1 and M["pmi"][jp - 1] is not None and M["pmi"][jp - 1] > 50)
         g = 1 if (g_dir == "up" or pmi2) else 0
-        i_dir, i_d = direction(M["infl_comp"], j, 3, 3, 0.05)
+        i_dir, i_d = direction(M["infl_comp"], cj(j, "cpi", "ppi"), 3, 3, 0.05)
         inf = 1 if i_dir == "up" else 0
-        l_dir, l_d = direction(M["scissors"], j, 3, 3, 0.05)
-        lvl = M["surplus_m1ppi"][j] is not None and M["surplus_m1ppi"][j] > surplus_med
+        js = cj(j, "scissors", "surplus_m1ppi")
+        l_dir, l_d = direction(M["scissors"], js, 3, 3, 0.05)
+        lvl = M["surplus_m1ppi"][js] is not None and M["surplus_m1ppi"][js] > surplus_med
         liq = 1 if (l_dir == "up" or (l_dir == "flat" and lvl) or (lvl and l_dir != "down")) else 0
         return g, inf, liq, {"g_dir": g_dir, "g_delta": g_d, "pmi2": pmi2,
                              "i_dir": i_dir, "i_delta": i_d,
@@ -177,6 +212,10 @@ def build_axes(SER):
     g, inf, liq, now = bits_at(i)
     oid = 4 * g + 2 * inf + liq + 1
     o = OCTANTS[oid]
+
+    # 展示值统一指向各轴的真实发布月
+    gi, gp = cj(i, "iav"), cj(i, "pmi")
+    ii, si = cj(i, "cpi", "ppi"), cj(i, "scissors", "surplus_m1ppi")
 
     # 12 个月轨迹
     trail = []
@@ -197,31 +236,31 @@ def build_axes(SER):
         "growth": {
             "direction": "up" if g else "down",
             "label": "增长" + ("上行" if g else "下行"),
-            "value": rnd(M["iav"][i]),
-            "pmi": rnd(M["pmi"][i]),
-            "note": f"工业增加值同比 {rnd(M['iav'][i])}%（3 月均线{dirstr(now['g_dir'])}）"
-                    f"；PMI {rnd(M['pmi'][i])}" + ("（连续 2 月荣枯线上）" if now["pmi2"] else "（荣枯线下）"),
+            "value": rnd(M["iav"][gi]), "asof": months[gi],
+            "pmi": rnd(M["pmi"][gp]),
+            "note": f"工业增加值同比 {rnd(M['iav'][gi])}%（{months[gi]}，3 月均线{dirstr(now['g_dir'])}）"
+                    f"；PMI {rnd(M['pmi'][gp])}（{months[gp]}）" + ("，连续 2 月荣枯线上" if now["pmi2"] else "，荣枯线下"),
             "rule": "工业增加值同比 3 月均线方向向上，或 PMI 连续 2 个月 > 50，判为增长上行",
             "series": "iav",
         },
         "inflation": {
             "direction": "up" if inf else "down",
             "label": "通胀" + ("上行" if inf else "下行"),
-            "value": rnd(M["ppi"][i]),
-            "cpi": rnd(M["cpi"][i]),
-            "composite": rnd(M["infl_comp"][i], 2),
-            "note": f"0.4×CPI({rnd(M['cpi'][i])}%) + 0.6×PPI({rnd(M['ppi'][i])}%) = "
-                    f"{rnd(M['infl_comp'][i], 2)}%，3 月均线{dirstr(now['i_dir'])}",
+            "value": rnd(M["ppi"][ii]), "asof": months[ii],
+            "cpi": rnd(M["cpi"][ii]),
+            "composite": rnd(M["infl_comp"][ii], 2),
+            "note": f"0.4×CPI({rnd(M['cpi'][ii])}%) + 0.6×PPI({rnd(M['ppi'][ii])}%) = "
+                    f"{rnd(M['infl_comp'][ii], 2)}%（{months[ii]}，3 月均线{dirstr(now['i_dir'])}）",
             "rule": "合成通胀 0.4×CPI + 0.6×PPI，3 月均线方向向上判为通胀上行（PPI 权重更高，对应上游传导）",
             "series": "ppi",
         },
         "liquidity": {
             "direction": "up" if liq else "down",
             "label": "流动性" + ("宽松" if liq else "收紧"),
-            "value": rnd(M["scissors"][i]),
-            "surplus": rnd(M["surplus_m1ppi"][i]),
-            "note": f"M1−M2 {rnd(M['scissors'][i])}pp（{dirstr(now['l_dir'])}）"
-                    f"；M1−PPI {rnd(M['surplus_m1ppi'][i])}pp"
+            "value": rnd(M["scissors"][si]), "asof": months[si],
+            "surplus": rnd(M["surplus_m1ppi"][si]),
+            "note": f"M1−M2 {rnd(M['scissors'][si])}pp（{months[si]}，{dirstr(now['l_dir'])}）"
+                    f"；M1−PPI {rnd(M['surplus_m1ppi'][si])}pp"
                     f"（历史上半区{'是' if now['liq_level'] else '否'}）",
             "rule": "M1−M2 剪刀差 3 月均线向上，或 M1−PPI 剩余流动性高于历史中位数，判为流动性宽松",
             "series": "scissors",
@@ -249,7 +288,11 @@ def _month_span(a, b):
 # 2. 库存周期
 # =====================================================================
 def build_inventory(SER, M, months):
-    i = len(months) - 1
+    # 以工业增加值与 PPI 都真实发布的最后一个月为判定基准，避免 PMI 先行发布
+    # 导致尾部前值结转、3 月均线被重复值拉平（会把「上行」误判成「走平」）
+    real = real_tail(SER, ["iav", "ppi"])
+    i = tail_idx(real, months, ["iav", "ppi"])
+    basis = months[i]
     iav, ppi = M["iav"], M["ppi"]
     nominal = [None if (a is None or b is None) else a + b for a, b in zip(iav, ppi)]
 
@@ -262,7 +305,8 @@ def build_inventory(SER, M, months):
 
     st, d_dir, s_dir = stage_at(i)
     if not st:
-        return {"available": False, "note": "需求或库存方向待定，暂无法判定库存周期阶段",
+        return {"available": False, "basis": basis,
+                "note": f"需求或库存方向待定（按 {basis} 已发布数据），暂无法判定库存周期阶段",
                 "demand": dirstr(d_dir), "stock": dirstr(s_dir)}
     name, sid = st
     months_in, j, prev = 1, i - 1, sid
@@ -274,9 +318,10 @@ def build_inventory(SER, M, months):
         j -= 1
     return {
         "available": True, "stage": name, "stage_id": sid, "months_in": months_in,
+        "basis": basis,
         "demand": dirstr(d_dir), "stock": dirstr(s_dir),
         "value_demand": rnd(iav[i]), "value_stock": rnd(nominal[i]),
-        "note": f"需求（工业增加值同比 {rnd(iav[i])}%）{dirstr(d_dir)} × "
+        "note": f"按 {basis} 已发布数据：需求（工业增加值同比 {rnd(iav[i])}%）{dirstr(d_dir)} × "
                 f"库存（名义工业增长 {rnd(nominal[i])}%）{dirstr(s_dir)} → {name}",
         "rule": "需求用工业增加值同比方向代理，库存用名义工业增长（工业增加值+PPI）方向代理；"
                 "产成品存货同比接口当前不可得，故以量价合成的名义增长代替库存增速方向",
