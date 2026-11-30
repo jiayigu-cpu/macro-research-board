@@ -606,8 +606,7 @@ def lpr_block():
 
 r = block("lpr", lpr_block)
 pol["official"].append(r if r else {"name": "LPR 1Y / 5Y 报价", "error": True})
-pol["official"].append(pending("MLF 利率、存款准备金率、结构性工具额度：akshare 无接口，建议按央行公告手动维护"))
-pol["highfreq"].append(pending("央行公开市场净投放（7 天逆回购）：建议接入央行官网或 Wind，日频"))
+# MLF / 各项工具 / 公开市场操作由 pbc 抓取，在 v2_extra 阶段（成交额抓完后）补入本 dim
 data["dims"]["policy"] = pol
 time.sleep(1)
 
@@ -1644,14 +1643,131 @@ def rrr_block():
             "n": len(rows)}
 
 
+def _bar_dates(key):
+    """取某条日频序列的日期集合，作为交易日历（用于到期日顺延判定）。"""
+    s = SER.get(key) or {}
+    return [str(p[0])[:10] for p in (s.get("points") or [])]
+
+
+def omo_block():
+    """央行公开市场操作（日频）。数据源：央行官网每日「公开市场业务交易公告」。
+    公告只写当日操作量，到期量按历史操作与期限倒推（到期日遇非交易日顺延）。
+    实测 11-23 / 11-27 / 11-30 的净投放与公开报道完全一致。"""
+    import pbc
+    cache = pbc.collect_omo(need_days=220)
+    if not cache:
+        raise RuntimeError("公开市场公告缓存为空")
+    cal = set(_bar_dates("amount")) or None
+    df = pbc.build_net(cache, cal)
+    if df.empty:
+        raise RuntimeError("净投放推算为空")
+
+    labs = [dlab(x) for x in df.index]
+    put("omo_net", labs, df["net"].values, unit="亿元", freq="D", nd=0, keep=250)
+    put("omo_net20", labs, df["net"].rolling(20).sum().values, unit="亿元", freq="D", nd=0, keep=250)
+    put("omo_op7d", labs, df["op_7天"].values, unit="亿元", freq="D", nd=0, keep=250)
+    put("omo_opon", labs, df["op_隔夜"].values, unit="亿元", freq="D", nd=0, keep=250)
+    if df["rate_7d"].notna().any():
+        put("omo_r7d", labs, df["rate_7d"].values, unit="%", freq="D", nd=2, keep=250)
+
+    on_rate = None
+    for day in sorted(cache, reverse=True):
+        got = [op["rate"] for op in cache[day] if op["term"] == "隔夜" and op.get("rate")]
+        if got:
+            on_rate = got[0]
+            break
+    r7 = df["rate_7d"].dropna()
+    last = df.iloc[-1]
+    net1 = float(last["net"])
+    return {"name": "央行公开市场操作", "date": dlab(df.index[-1]), "unit": "亿元",
+            "inject": round(float(last["inject"])), "mature": round(float(last["mature"])),
+            "net_1d": round(net1),
+            "net_5d": round(float(df["net"].tail(5).sum())),
+            "net_20d": round(float(df["net"].tail(20).sum())),
+            "op7d_20d": round(float(df["op_7天"].tail(20).sum())),
+            "opon_20d": round(float(df["op_隔夜"].tail(20).sum())),
+            "rate_7d": float(r7.iloc[-1]) if len(r7) else None,
+            "rate_on": on_rate,
+            "read": "净投放" if net1 > 0 else ("净回笼" if net1 < 0 else "持平"),
+            "src": "中国人民银行 公开市场业务交易公告"}
+
+
+def tools_block():
+    """中央银行各项工具（月频）：各工具投放/回笼/净投放，取自央行官网月度表。"""
+    import pbc
+    t = pbc.latest_tools()
+    if not t or not t.get("rows"):
+        raise RuntimeError("各项工具操作情况解析为空")
+    hist = pbc.tools_history(14)
+
+    def agg(h, pred):
+        v = [r["net"] for r in h["rows"] if r["net"] is not None and pred(r["tool"])]
+        return sum(v) if v else None
+
+    def f_mlf(s):
+        return "MLF" in s or "中期借贷便利" in s
+
+    def f_struct(s):
+        return "结构性" in s
+
+    def f_repo(s):
+        return "逆回购" in s
+
+    months = [h["month"] for h in hist]
+    put("pbc_net", months, [agg(h, lambda s: True) for h in hist], unit="亿元", freq="M", nd=0, keep=36)
+    put("pbc_mlf", months, [agg(h, f_mlf) for h in hist], unit="亿元", freq="M", nd=0, keep=36)
+    put("pbc_struct", months, [agg(h, f_struct) for h in hist], unit="亿元", freq="M", nd=0, keep=36)
+    put("pbc_repo", months, [agg(h, f_repo) for h in hist], unit="亿元", freq="M", nd=0, keep=36)
+
+    tot = sum(r["net"] for r in t["rows"] if r["net"] is not None)
+    return {"name": "中央银行各项工具（月度）", "date": t["month"], "unit": "亿元",
+            "month": t["month"],
+            "net_total": round(tot),
+            "mlf_net": agg(t, f_mlf), "struct_net": agg(t, f_struct), "repo_net": agg(t, f_repo),
+            "rows": t["rows"],
+            "read": "流动性净投放" if tot > 0 else "流动性净回笼",
+            "note": "各工具投放/回笼/净投放月度合计；结构性工具含再贷款、PSL 等，额度需另查",
+            "src": "中国人民银行 中央银行各项工具操作情况"}
+
+
+def mlf_block():
+    """MLF 操作（月频）。2024 年 7 月起改为固定数量、利率招标、多重价位中标，
+    官方不再公布单一中标利率，故此处只给数量与期限。"""
+    import pbc
+    m = pbc.latest_mlf()
+    if not m or not m.get("latest"):
+        raise RuntimeError("MLF 招标公告解析为空")
+    lt = m["latest"]
+    hist = [h for h in m["history"] if h.get("amount")]
+    if len(hist) >= 3:
+        hist.sort(key=lambda x: x["date"] or "")
+        put("mlf_op", [(h["date"] or "")[:7] for h in hist],
+            [h["amount"] for h in hist], unit="亿元", freq="M", nd=0, keep=36)
+    return {"name": "MLF 操作（1 年期）", "date": lt["date"], "unit": "亿元",
+            "amount": lt["amount"], "term": lt["term"],
+            "read": "固定数量·多重价位中标",
+            "note": "2024 年 7 月起 MLF 不再公布单一中标利率，政策利率看 7 天逆回购利率",
+            "src": "中国人民银行 中期借贷便利招标公告"}
+
+
 v2_extra = {}
 for _name, _fn in [("sf", sf_block), ("fai", fai_block), ("margin", margin_block),
                    ("flow", flow_block), ("div", div_block), ("gold_fut", gold_fut_block),
-                   ("shibor_m", shibor_monthly_block), ("rrr", rrr_block)]:
+                   ("shibor_m", shibor_monthly_block), ("rrr", rrr_block),
+                   ("omo", omo_block), ("tools", tools_block), ("mlf", mlf_block)]:
     r = block("v2_" + _name, _fn)
     if r:
         v2_extra[_name] = r
     time.sleep(0.6)
+
+# 公开市场 / 各项工具 / MLF 归入政策 dim（成交额抓完后才能算到期顺延，故放在这里）
+_pol = data["dims"]["policy"]
+for _k, _bucket, _msg in [
+        ("omo", "highfreq", "央行公开市场操作：官网公告解析失败"),
+        ("tools", "official", "中央银行各项工具：官网表格解析失败"),
+        ("mlf", "official", "MLF 操作：官网公告解析失败")]:
+    _r = v2_extra.get(_k)
+    _pol[_bucket].append(_r if _r else pending(_msg))
 
 trend_info = block("v2_trend", trend_block)
 industry = block("v2_industry", industry_block)

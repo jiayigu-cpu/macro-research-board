@@ -355,8 +355,12 @@
   ];
 
   function metricVal(m) {
+    const sg = function (v) { return isNil(v) ? '—' : (v > 0 ? '+' : '') + smart(v); };
     if (!isNil(m.m1) || !isNil(m.m2)) return 'M1 <b>' + n(m.m1, 1) + '</b>% / M2 <b>' + n(m.m2, 1) + '</b>%';
     if (!isNil(m.lpr1y)) return '1Y <b>' + Number(m.lpr1y).toFixed(2) + '</b>% / 5Y <b>' + Number(m.lpr5y).toFixed(2) + '</b>%';
+    if (!isNil(m.net_1d)) return '<b>' + sg(m.net_1d) + '</b> 亿元<small>投放 ' + smart(m.inject) + ' / 到期 ' + smart(m.mature) + '</small>';
+    if (!isNil(m.net_total)) return '<b>' + sg(m.net_total) + '</b> 亿元<small>MLF ' + sg(m.mlf_net) + ' · 结构性 ' + sg(m.struct_net) + '</small>';
+    if (!isNil(m.amount)) return '<b>' + smart(m.amount) + '</b> 亿元' + (m.term ? '<small>' + m.term + '</small>' : '');
     if (!isNil(m.fx_yi_usd)) return '<b>' + smart(m.fx_yi_usd) + '</b> 亿美元' + (isNil(m.gold_wan_oz) ? '' : '<small>黄金 ' + smart(m.gold_wan_oz) + ' 万盎司</small>');
     if (!isNil(m.us10y)) return '<b>' + n(m.us10y, 2) + '</b>% <small>中美利差 ' + n(m.cnus10, 2) + 'pp</small>';
     if (String(m.name || '').indexOf('财政收入') === 0) return '<b>' + smart(m.value) + '</b> 亿元' + (isNil(m.cum_yoy) ? '' : '<small>累计同比 ' + n(m.cum_yoy, 1) + '%</small>');
@@ -371,7 +375,8 @@
     if (!m) return '';
     if (m.pending) return '<div class="pend">' + m.note + '</div>';
     const nm = String(m.name || '');
-    const hasVal = !isNil(m.value) || !isNil(m.m1) || !isNil(m.lpr1y) || !isNil(m.fx_yi_usd) || !isNil(m.us10y);
+    const hasVal = !isNil(m.value) || !isNil(m.m1) || !isNil(m.lpr1y) || !isNil(m.fx_yi_usd) || !isNil(m.us10y) ||
+      !isNil(m.net_1d) || !isNil(m.net_total) || !isNil(m.amount);
     const tg = tagsOf(dimKey, nm);
     const tagHTML = tg.length ? '<span class="itag">' + tg.join(' · ') + '</span>' : '';
     if (!hasVal) return '<div class="mrow"><span class="mn">' + nm + tagHTML + '</span><span class="mv">未取到</span></div>';
@@ -486,6 +491,9 @@
     // 政策
     'LPR 1Y / 5Y 报价': ['lpr1y', 'lpr5y'],
     'LPR 1Y / 5Y': ['lpr1y', 'lpr5y'],
+    '央行公开市场操作': ['omo_net'],
+    '中央银行各项工具（月度）': ['pbc_net'],
+    'MLF 操作（1 年期）': ['mlf_op'],
     // 财政
     '财政收入（当月 / 累计同比）': ['fiscal_rev'],
     '超长端利差 30Y − 10Y': ['us30y', 'us10y'],
@@ -515,7 +523,11 @@
     fxres: '外汇储备', hs300: '沪深 300', hs300_ma60: 'MA60',
     amount: '成交额', erp: 'ERP', rb: '螺纹钢', sc: '原油',
     shibor_on: 'SHIBOR 隔夜', shibor_7d: 'SHIBOR 7D', credit_inc: '新增贷款',
-    fiscal_rev: '财政收入', usdcny: 'USD/CNY'
+    fiscal_rev: '财政收入', usdcny: 'USD/CNY',
+    omo_net: '日净投放', omo_net20: '20 日累计', omo_op7d: '7 天期操作量',
+    omo_opon: '隔夜操作量', omo_r7d: '7 天逆回购利率',
+    pbc_net: '净投放合计', pbc_mlf: 'MLF', pbc_struct: '结构性工具',
+    pbc_repo: '逆回购', mlf_op: 'MLF 操作量'
   };
 
   /* 返回序列 key 数组。先精确匹配；再按 key 长度降序做包含匹配，
