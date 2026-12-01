@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { statusFromExit } = require('./lib/fetchstatus');
 
 const BASE = __dirname;
 const PUB = path.join(BASE, 'public');
@@ -95,12 +96,9 @@ function startFetch(force) {
     running = null;
     lastRun = Date.now();
     console.log('[fetch] 结束 code=' + code + ' 用时 ' + ((Date.now() - now) / 1000).toFixed(0) + 's');
-    if (code === 0) {
-      lastError = '';
-    } else {
-      lastError = errBuf.trim() || ('退出码 ' + code);
-      console.log('fetch exit', code, lastError.slice(0, 400));
-    }
+    const st = statusFromExit(code, errBuf);
+    lastError = st.error;
+    if (!st.ok) console.log('fetch exit', code, lastError.slice(0, 400));
   });
   return { status: 'started' };
 }

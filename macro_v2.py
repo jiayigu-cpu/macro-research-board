@@ -368,7 +368,9 @@ def price_leg(SER):
     prev20 = sum(dr[k] for k in ks[-40:-20]) / 20 if len(ks) >= 40 else None
     chg20 = None if prev20 is None else ma20 - prev20
     omo, omo_d = omo_rate(SER)
-    spread_bp = None if omo is None else (cur - omo) * 100
+    # 先取整到 0.1bp 再比阈值：1.55−1.40 在二进制里是 0.15000000000000013，
+    # 直接乘 100 会得到 14.999999999999991，把「刚好 15bp」判成中性。
+    spread_bp = None if omo is None else round((cur - omo) * 100, 1)
 
     if spread_bp is None:
         state = "na"
@@ -510,6 +512,22 @@ def liquidity_combo(p_state, q_state):
     return "不可判", "组合规则未覆盖该取值"
 
 
+def growth_verdict(v1, v2, v3):
+    """增长三票多数决，独立成函数便于逐条验证。
+
+    三票：① 工业增加值 MA3 环比 ② PMI 连续两月同处荣枯线一侧 ③ 螺纹钢对 60 日线。
+    None 表示该票缺数据，不参与计票但也不等于中性。
+    同向 ≥2 票才定方向，否则走平（记 0，与下行同侧）。
+    """
+    votes = [v for v in (v1, v2, v3) if v is not None]
+    n_up, n_dn = votes.count(1), votes.count(-1)
+    if n_up >= 2 and n_up > n_dn:
+        return 1, "up"
+    if n_dn >= 2 and n_dn > n_up:
+        return 0, "down"
+    return 0, "flat"
+
+
 def build_axes(SER):
     keys = ["iav", "pmi", "cpi", "ppi", "scissors", "surplus_m1ppi", "m1", "m2"]
     months, M = align_monthly(SER, keys)
@@ -562,11 +580,8 @@ def build_axes(SER):
         z = {"iav": v1, "pmi": v2, "rb": v3, "n_up": n_up, "n_dn": n_dn,
              "iav_dir": d1, "iav_delta": dd1, "pmi_now": pn, "pmi_prev": pp,
              "rb_price": rc, "rb_ma60": rm}
-        if n_up >= 2 and n_up > n_dn:
-            return 1, "up", z
-        if n_dn >= 2 and n_dn > n_up:
-            return 0, "down", z
-        return 0, "flat", z
+        bit, gdir = growth_verdict(v1, v2, v3)
+        return bit, gdir, z
 
     # ---- 资金价格月度化：每月最后一个交易日的 DR007 对 7 天 OMO 偏离 ----
     drd = _map(SER, "dr007") or _map(SER, "shibor_7d")
@@ -579,7 +594,8 @@ def build_axes(SER):
         vs = dr_m.get(mo)
         if not vs or omo_now is None:
             return "na", None
-        spread = (vs[-1] - omo_now) * 100
+        # 与 price_leg 同一口径：先取整到 0.1bp，否则边界值会因浮点误差忽紧忽中
+        spread = round((vs[-1] - omo_now) * 100, 1)
         st = ("loose" if spread <= -PRICE_BAND
               else "tight" if spread >= PRICE_TIGHT else "neutral")
         # 中性带内按偏离符号给方向位，否则卦限的流动性位会因「中性」恒为紧
@@ -597,10 +613,10 @@ def build_axes(SER):
                 "l_delta": pdelta, "l_state": pst}
 
     raws = [raw_at(j) for j in range(len(months))]
-    # 增长轴内部已是三票多数决，不再叠加两期确认，否则会出现「三票 1:2 下行、
-    # 结论却仍显示上行」的自相矛盾；通胀与流动性按两期确认。
-    stab_g = apply_stability([(r["g"], r["g_delta"]) for r in raws], {"band": 0.02},
-                             strong=0.30, confirm=1)
+    # 增长轴只认三票多数决，不再套稳定机制：稳定机制把 flat 解释为「维持原状态」，
+    # 于是三票打平（1 正 1 负 1 中）的那一期会沿用上月的下行，又变成「票型打平、
+    # 结论仍下行」。缓冲与确认本来就在三票内部（PMI 要求连续两月、均线有 0.05 死区）。
+    stab_g = [(r["g"], False, False) for r in raws]
     stab_i = apply_stability([(r["i"], r["i_delta"]) for r in raws], {"band": 0.02}, strong=0.50)
     stab_l = apply_stability([(r["l"], r["l_delta"]) for r in raws], {"band": 0.05}, strong=0.20)
 
@@ -1456,16 +1472,19 @@ def build_budget(factors, trend, position):
             r.update(trend_state="趋势完好", exec_w=r["target"],
                      exec_rule="趋势正常，执行权重等于目标权重", trend_broken=False)
         elif n_bad >= 3:
-            r.update(trend_state="强破位", exec_w=round(r["target"] * 0.4, 1),
-                     exec_rule="均线、MACD、布林三项全破，先执行目标权重的 40%，其余等趋势修复",
-                     trend_broken=True)
+            step = round(r["target"] * 0.4, 1)
+            # 分步执行也要服从「破位不超配基准」：目标远高于基准时，四成仍可能超过基准，
+            # 那样会算出「强破位比普通破位仓位更高」的反向结果。
+            r.update(trend_state="强破位", exec_w=min(step, r["base"]),
+                     exec_rule="均线、MACD、布林三项全破，先执行目标权重的 40%，且不超过基准",
+                     trend_broken=True, step_capped=step > r["base"])
         else:
             r.update(trend_state="破位", exec_w=min(r["target"], r["base"]),
                      exec_rule="趋势破位，执行权重不得超过基准权重", trend_broken=True)
         # 偏离原因必须说清「是谁改的」：目标层（因子）还是执行层（趋势）
         capped = r["exec_w"] < r["target"] - 0.05      # 执行层确实压低了目标
         if r["trend_state"] == "强破位":
-            r["reason"] = "强破位，先执行目标 40%"
+            r["reason"] = "强破位，按基准封顶" if r.get("step_capped") else "强破位，先执行目标 40%"
         elif capped:
             r["reason"] = "破位封顶至基准"
         elif r["trend_state"] == "破位":
@@ -1543,8 +1562,16 @@ def build_industry_verdict(industry, octant, inv):
     """
     items = (industry or {}).get("items") or []
     if not items:
+        # 结构必须与有数据时完全一致：否则前端得写两套判空分支，漏一处就是空白页。
         return {"available": False, "verdict": "no_view", "label": "本期无行业结论",
-                "note": "行业数据未接入", "executable": [], "watch": [], "trade_only": [], "crowded": []}
+                "note": "行业数据未接入", "executable": [], "watch": [], "trade_only": [],
+                "crowded": [], "conflict": False, "conflict_note": "",
+                "stage_id": None, "stage_name": None, "stage_groups": [],
+                "pool_size": 0,
+                "counts": {"executable": 0, "watch": 0, "trade_only": 0,
+                           "crowded": 0, "triggered": 0},
+                "chain": ["行业数据未接入，本期不进入裁决"],
+                "rule": "宏观映射与有效事件同时命中才是可执行清单；数据缺失时不输出行业结论"}
 
     oid = (octant or {}).get("id")
     sid = OCTANT_STAGE.get(oid, 1)
@@ -1669,7 +1696,15 @@ def build_indicators(SER, M, months, price, qty):
         if not p:
             out[iid] = make_indicator(iid, quality="missing", note="序列缺失")
             continue
-        out[iid] = make_indicator(iid, value=p[-1][1], period=str(p[-1][0])[:10])
+        pt = p[-1]
+        # 螺纹钢的投票口径是「当月最后一个交易日」（增长轴第三票），而月频轴停在上一月。
+        # 日频序列跨月后如果直接取最新一条，卡面会显示 12-01、轴上说的却是 11 月末，
+        # 同一个指标两个数。这里锚回月频轴的月份，取该月最后一个交易日。
+        if iid == "rb" and ref and str(pt[0])[:7] > ref:
+            same = [x for x in p if str(x[0])[:7] == ref]
+            if same:
+                pt = same[-1]
+        out[iid] = make_indicator(iid, value=pt[1], period=str(pt[0])[:10])
 
     # 派生：资金价格偏离、信用数量
     if price.get("available"):

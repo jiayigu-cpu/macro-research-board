@@ -25,3 +25,6 @@ dr_cache.json
 
 # 工作台本地记忆与自动化记录（含运维信息，不外发）
 .workbuddy/
+
+# 属性测试的 hypothesis 样本库（可重建，不入库）
+.hypothesis/

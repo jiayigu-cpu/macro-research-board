@@ -101,6 +101,31 @@ python3 selfcheck.py     # 清单第十一节 14 条最终验收，逐条打印�
 
 `selfcheck.py` 读 `data.json`，把每条的判断依据打印出来。加了新指标或改了预算逻辑后，第 1/8/9 条最容易失效。
 
+### 属性测试（2026-12 新增，改判定逻辑前先跑）
+
+```bash
+pip install -r requirements-dev.txt      # 只有 hypothesis，运行时不依赖
+python3 run_props.py                     # 71 条属性 / 27 个已修 bug
+python3 mutation_check.py                # 把 bug 装回去，确认属性会变红（26/26）
+```
+
+和 `test_rules.py` 的区别：`test_rules.py` 是**示例**——用当前数据构造几个典型输入；
+属性测试是**全称**——输入由 hypothesis 生成，断言写的是不变量，因此换一份数据、换一年仍然成立。
+
+每个已修 bug 在 `tests/bugs.py` 有登记（症状 / 根因 / 修复 / 属性 / 文件），`tests/test_meta.py`
+强制双向对账：表里有 bug 没属性会失败，属性引用未登记编号也会失败。新增 bug 修复时的标准动作：
+
+1. 在 `tests/bugs.py` 加一条（`P28`…），写清根因和「必须恒成立什么」；
+2. 在对应 `tests/test_*.py` 里写属性，`@prop("P28", "…")`；
+3. `python3 run_props.py P28` 跑通；
+4. 在 `mutation_check.py` 的 `MUTATIONS` 里加一条「把 bug 装回去」，确认属性变红；
+5. `python3 run_props.py --md` 刷新 `PROPERTIES.md`。
+
+**写属性时的红线：不要从被测常量推导期望值。** 读 `LEVEL_IDS` / `POLICY_STOP` / `PRICE_TIGHT`
+来算期望，等于让代码跟自己对答案——常量改坏时测试跟着改口。阈值与口径在测试里写死，
+常量被改动要直接报错。这一条是变异检验抓出来的，`P08` / `P12` / `P27` 最初都踩了。
+
+
 ### 全量重抓（改了 `fetch_data.py` 后用）
 
 ```bash
