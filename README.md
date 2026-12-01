@@ -282,36 +282,40 @@ python3 selfcheck.py     # 清单第十一节 14 条最终验收
 
 ### 每个修过的 bug 都有一条属性测试
 
-示例测试只能证明「当时那条数据修好了」。这轮把 27 个已修 bug 逐个翻译成**属性**——
+示例测试只能证明「当时那条数据修好了」。这轮把 28 个已修 bug 逐个翻译成**属性**——
 断言的是不变量，输入由 `hypothesis` 生成并收缩，换数据、换年份仍然成立。
 
 ```bash
 pip install -r requirements-dev.txt   # 只装 hypothesis，运行时不依赖
-python3 run_props.py                  # 71 条属性，按 bug 分组打印
+python3 run_props.py                  # 73 条属性，按 bug 分组打印
 python3 run_props.py --md             # 顺带刷新 PROPERTIES.md 对照表
 python3 mutation_check.py             # 把 bug 装回去，确认属性会变红
 ```
 
 | 文件 | 作用 |
 | --- | --- |
-| `tests/bugs.py` | 27 条已修 bug 的登记表：症状、根因、修复、属性、涉及文件 |
+| `tests/bugs.py` | 28 条已修 bug 的登记表：症状、根因、修复、属性、涉及文件 |
 | `tests/test_*.py` | 按主题分组的属性（时间轴 / 增长 / 指标 / 流动性 / 政策 / 资产 / 行业 / 库存 / 护栏 / JS） |
 | `PROPERTIES.md` | 生成的对照表：一条 bug 一行，写明「必须恒成立什么」 |
 | `mutation_check.py` | 变异检验：把每个 bug 重新注入，要求对应属性变红 |
 
 `tests/test_meta.py` 负责对账：表里有 bug 却没属性会失败，属性引用了没登记的编号也会失败。
-`mutation_check.py` 再退一步验证：26 个可注入的 bug，属性全部能捕获（26/26）。
+`mutation_check.py` 再退一步验证：27 个可注入的 bug，属性全部能捕获（27/27）。
 
-这轮写测试时反过来抓出了四个新问题，都已修：
+这轮写测试时反过来抓出了五个新问题，都已修：
 
 - 三票打平时增长轴沿用上月的方向（旧稳定机制把 flat 解释成「维持原状态」）
 - 强破位按「目标四成」执行时可能超过基准，导致破位比强破位仓位还高
 - DR007 恰好偏离 15bp 时因浮点误差被判中性（`(1.55−1.40)×100 = 14.999…`）
 - 行业裁决在无数据时返回的结构缺字段，前端必须写两套判空分支
+- 螺纹钢日频数据跨月领先时，卡面用 12-01、增长轴用 11 月末，同一指标两个数
 
 一个写属性测试的教训：**别从被测常量里推导期望值**。最初 `P08`、`P12`、`P27` 三条属性读的是
 `LEVEL_IDS` / `POLICY_STOP` / `PRICE_TIGHT` 本身，把常量改坏时测试跟着一起改口，等于没测。
 变异检验发现了它们，现在阈值和口径都写死在测试里，常量被改动会直接报错。
+
+另一处同类风险在 CI：完整性门槛仍写在 `.github/workflows/refresh.yml` 里（改它需要带 `workflow` 权限的 token），
+`p24_workflow_threshold_in_sync` 直接读 YAML 对账，阈值和 `guard.SNAPSHOT_MIN_RATIO` 不一致就报错。
 
 
 ### DR007 的取数与坑

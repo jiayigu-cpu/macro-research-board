@@ -5,6 +5,7 @@
 少了一半数据时才会发现。所以它们的属性必须能在不联网的情况下跑。
 """
 import datetime
+import os
 
 import guard
 from hypothesis import given, strategies as st
@@ -83,3 +84,25 @@ def p25_bad_month(y, m):
 def p25_leap_february():
     start, end = guard.dr_month_window(2028, 2)
     assert (start, end) == ("2028-02-01", "2028-02-29")
+
+
+@prop("P24", "workflow 里的阈值必须与 guard.py 一致")
+def p24_workflow_threshold_in_sync():
+    """CI 的门槛写在 YAML 里（改它需要 workflow 权限的 token，暂未收敛到 guard.py）。
+
+    两边一旦各改各的，测试全绿而线上行为变了。所以这里直接读 YAML 对账：
+    阈值数字必须与 SNAPSHOT_MIN_RATIO 对得上，且仍然只在抓取不完整时回滚快照。
+    """
+    import io
+    import re
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        ".github", "workflows", "refresh.yml")
+    src = io.open(path, encoding="utf-8").read()
+
+    m = re.search(r"OLD \* (\d+) / 100", src)
+    assert m, "workflow 里找不到完整性门槛的判定，规则可能被删掉了"
+    pct, want = int(m.group(1)), round(guard.SNAPSHOT_MIN_RATIO * 100)
+    assert pct == want, "YAML 阈值 %d%% 与 guard.SNAPSHOT_MIN_RATIO 的 %d%% 不一致" % (pct, want)
+
+    assert "git checkout -- data.json public/data.json" in src, \
+        "判定不完整后必须回滚快照，否则残缺数据照样提交"

@@ -105,8 +105,8 @@ python3 selfcheck.py     # 清单第十一节 14 条最终验收，逐条打印�
 
 ```bash
 pip install -r requirements-dev.txt      # 只有 hypothesis，运行时不依赖
-python3 run_props.py                     # 71 条属性 / 27 个已修 bug
-python3 mutation_check.py                # 把 bug 装回去，确认属性会变红（26/26）
+python3 run_props.py                     # 73 条属性 / 28 个已修 bug
+python3 mutation_check.py                # 把 bug 装回去，确认属性会变红（27/27）
 ```
 
 和 `test_rules.py` 的区别：`test_rules.py` 是**示例**——用当前数据构造几个典型输入；
@@ -115,9 +115,9 @@ python3 mutation_check.py                # 把 bug 装回去，确认属性会�
 每个已修 bug 在 `tests/bugs.py` 有登记（症状 / 根因 / 修复 / 属性 / 文件），`tests/test_meta.py`
 强制双向对账：表里有 bug 没属性会失败，属性引用未登记编号也会失败。新增 bug 修复时的标准动作：
 
-1. 在 `tests/bugs.py` 加一条（`P28`…），写清根因和「必须恒成立什么」；
-2. 在对应 `tests/test_*.py` 里写属性，`@prop("P28", "…")`；
-3. `python3 run_props.py P28` 跑通；
+1. 在 `tests/bugs.py` 加一条（`P29`…），写清根因和「必须恒成立什么」；
+2. 在对应 `tests/test_*.py` 里写属性，`@prop("P29", "…")`；
+3. `python3 run_props.py P29` 跑通；
 4. 在 `mutation_check.py` 的 `MUTATIONS` 里加一条「把 bug 装回去」，确认属性变红；
 5. `python3 run_props.py --md` 刷新 `PROPERTIES.md`。
 
