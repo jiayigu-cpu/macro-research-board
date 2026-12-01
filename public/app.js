@@ -202,55 +202,73 @@
       return '<span class="trd ' + (o.tone || 'mid') + (t.id === oct.id ? ' on' : '') + '" title="' + t.m + ' ' + esc(o.name || '') + '">' +
         (o.name ? o.name.slice(0, 2) : '·') + '</span>';
     }).join('');
+    const rel = mv.release || {};
+    const st = mv.state || {};
+    const health = rel.status === 'stopped' ? '数据健康度：不可判'
+      : rel.status === 'degraded' ? '数据健康度：弱结论' : '数据健康度：正常';
+    const healthCls = rel.status === 'stopped' ? 'bad' : rel.status === 'degraded' ? 'warn' : 'ok';
+    const safe = function (v, d) { return (v === null || v === undefined || v === '') ? (d || '—') : v; };
     c1.innerHTML =
-      '<div class="v3top"><span class="v3no">01 周期定位</span><span class="badge ' + tone + '">' + esc(oct.name || '待定') + '</span></div>' +
-      '<div class="v3head">' + esc(oct.meaning || '') + '</div>' +
-      '<p class="v3text">' + (inv.available
-        ? '库存周期：<b>' + esc(inv.stage) + '</b>（第 ' + inv.months_in + ' 个月）· 需求' + esc(inv.demand) + ' × 库存' + esc(inv.stock)
-        : '库存周期：待判定') + '</p>' +
+      '<div class="v3top"><span class="v3no">01 周期定位</span><span class="badge ' + tone + '">' +
+        esc(safe(oct.name, '待定')) + '</span></div>' +
+      '<div class="v3head">' + esc(safe(st.headline || oct.headline, '状态待判')) + '</div>' +
+      '<p class="v3text">' + esc(safe(st.facts, '')) + '</p>' +
       '<div class="v3metrics">' +
         metric('增长', ax.growth && ax.growth.label, ax.growth && (n(ax.growth.value, 1) + '%')) +
-        metric('通胀', ax.inflation && ax.inflation.label, ax.inflation && (n(ax.inflation.value, 1) + '%')) +
-        metric('流动性', ax.liquidity && ax.liquidity.label, ax.liquidity && (n(ax.liquidity.value, 1) + 'pp')) +
+        metric('通胀类型', ax.inflation && ax.inflation.type,
+          ax.inflation && ('CPI ' + n((ax.inflation.cpi || {}).value, 1) + ' · PPI ' + n(ax.inflation.value, 1))) +
+        metric('资金价格', (ax.liquidity || {}).price && ax.liquidity.price.label,
+          (ax.liquidity || {}).price && (n(ax.liquidity.price.value, 2) + '%')) +
       '</div>' +
+      '<div class="v3gate"><em>信用闸门</em><b>' + esc(safe((mv.credit_gate || {}).label, '不可判')) + '</b>' +
+        '<span>库存 ' + esc(safe(inv.stage, '不可判')) + (inv.months_in ? ' · 第 ' + inv.months_in + ' 月' : '') + '</span></div>' +
       '<div class="v3trail">' + trail + '</div>' +
-      '<div class="v3foot">进入 ' + esc(oct.since || '—') + '（第 ' + (oct.months_in || 1) + ' 月）· 点击看判定</div>';
+      '<div class="v3foot"><span class="dh ' + healthCls + '">' + health + '</span> · 卦限 ' +
+        esc(oct.since || '—') + ' 起（第 ' + (oct.months_in || 1) + ' 月）· 点击看判定</div>';
     bindCard(c1, function () { octantDrawer(); });
     box.appendChild(c1);
 
     // 卡 2 仓位
     const pTone = pos.tier === 'full' ? 'pos' : pos.tier === 'empty' ? 'neg' : 'mid';
+    const bud = mv.budget || {};
     const c2 = el('article', 'v3card ' + (pos.available ? pTone : 'mid'));
     c2.innerHTML = pos.available
       ? '<div class="v3top"><span class="v3no">02 仓位</span><span class="badge ' + pTone + '">' + esc(pos.label) + '</span></div>' +
         '<div class="v3head">' + esc(pos.reason) + '</div>' +
         '<p class="v3text">' + esc(pos.season_note || '') + '</p>' +
         '<div class="v3metrics">' +
-          metric('基钦方向', pos.kitchin === 'up' ? '向上' : '向下', esc(pos.kitchin_label || '')) +
-          metric('季节方向', pos.season === 'up' ? '向上' : '向下', '成交额 + 融资余额') +
+          metric('宏观总仓位', bud.available ? bud.total_pct + '%' : '—', esc(pos.label || '')) +
+          metric('风险资产执行', bud.available ? bud.risk_exec_pct + '%' : '—', '总仓位 × 执行权重') +
+          metric('现金及未执行', bud.available ? bud.cash_pct + '%' : '—', '含破位减仓部分') +
         '</div>' +
-        '<div class="v3foot">华鑫基钦 × 季节矩阵 · 点击看矩阵与依据</div>'
+        '<div class="v3foot">华鑫基钦 × 季节矩阵 · 点击看四类资产的目标、执行与实际暴露</div>'
       : '<div class="v3top"><span class="v3no">02 仓位</span><span class="badge mid">待接入</span></div>' +
         '<div class="v3head">仓位建议暂不给出</div><p class="v3text">' + esc(pos.note || '') + '</p>';
     bindCard(c2, function () { positionDrawer(); });
     box.appendChild(c2);
 
-    // 卡 3 行业配置
-    const names = sp.dbl.slice(0, 3).map(function (i) { return i.name; });
-    const c3 = el('article', 'v3card ' + (sp.dbl.length ? 'pos' : 'mid'));
+    // 卡 3 行业配置（双引擎裁决）
+    const vb = mv.industry_verdict || {};
+    const vbExe = vb.executable || [];
+    const vbWatch = vb.watch || [];
+    const vbTrade = vb.trade_only || [];
+    const vbBadge = vb.verdict === 'executable' ? ('可执行 ' + vbExe.length + ' 个')
+      : vb.verdict === 'observe' ? ('仅观察 ' + (vbWatch.length + vbTrade.length) + ' 个') : '无观点';
+    const names = vbExe.slice(0, 3).map(function (i) { return i.name; });
+    const c3 = el('article', 'v3card ' + (vbExe.length ? 'pos' : 'mid'));
     c3.innerHTML =
-      '<div class="v3top"><span class="v3no">03 行业配置</span><span class="badge ' + (sp.dbl.length ? 'pos' : 'mid') + '">' +
-        (sp.dbl.length ? '双确认 ' + sp.dbl.length + ' 个' : '无双确认') + '</span></div>' +
-      '<div class="v3head">' + (names.length ? esc(names.join(' · ')) : '本月事件库与阶段映射没有同时命中') + '</div>' +
-      '<p class="v3text">当前阶段：<b>' + esc(stageDef(sp.sid).name) + '</b>' +
-        '　仅事件 ' + sp.evtOnly.length + ' 个 · 仅阶段 ' + sp.stageOnly.length + ' 个' +
-        (sp.hot.length ? '　⚠ 高拥挤 ' + sp.hot.length + ' 个' : '') + '</p>' +
+      '<div class="v3top"><span class="v3no">03 行业配置</span><span class="badge ' + (vbExe.length ? 'pos' : 'mid') + '">' +
+        esc(vbBadge) + '</span></div>' +
+      '<div class="v3head">' + (names.length ? esc(names.join(' · ')) : esc(vb.label || '本期无行业结论')) + '</div>' +
+      '<p class="v3text">当前阶段：<b>' + esc(vb.stage_name || stageDef(sp.sid).name) + '</b>' +
+        '　观察池 ' + vbWatch.length + ' 个 · 仅事件 ' + vbTrade.length + ' 个' +
+        (vb.conflict ? '<br><span class="tag warn">阶段与增长轴方向冲突，本期只观察</span>' : '') + '</p>' +
       '<div class="v3metrics">' +
-        metric('双确认', sp.dbl.length + ' 个', '事件 × 阶段') +
-        metric('单方信号', (sp.evtOnly.length + sp.stageOnly.length) + ' 个', '按来源标注') +
-        metric('高拥挤', sp.hot.length + ' 个', '热度 > 90% 分位') +
+        metric('可执行', vbExe.length + ' 个', '宏观 × 事件双确认') +
+        metric('观察池', vbWatch.length + ' 个', '单方信号，不绑仓位') +
+        metric('仅事件', vbTrade.length + ' 个', '单独风险预算') +
       '</div>' +
-      '<div class="v3foot">点击看每个行业的触发事件、IR、推导链与拥挤度</div>';
+      '<div class="v3foot">点击看双引擎裁决链与拥挤度</div>';
     bindCard(c3, function () { industryCardDrawer(); });
     box.appendChild(c3);
   }
@@ -266,8 +284,14 @@
       const x = ax[a.k] || {};
       const dir = x.direction;
       const tone = dir === 'up' ? 'up' : (dir === 'flat' ? 'mid' : 'down');
-      return '<tr><td>' + a.n + '</td><td class="' + tone + '">' + esc(x.label || '待定') + '</td>' +
-        '<td>' + esc(x.note || '—') + '</td></tr>';
+      // 通胀轴不能只写「通胀上行」：主判定必须带来源类型（双端 / 成本推升 / 居民端 / 低通胀）
+      const verdict = (a.k === 'inflation' && x.headline)
+        ? x.headline + '（' + (x.label || '') + '）' : (x.label || '待定');
+      // 通胀来源不同，资产含义必须不同：成本推升压中下游毛利，居民端通胀才对应消费与政策收紧
+      const extra = (a.k === 'inflation' && x.asset_read)
+        ? '<div class="axasset">' + esc(x.asset_read) + '</div>' : '';
+      return '<tr><td>' + a.n + '</td><td class="' + tone + '">' + esc(verdict) + '</td>' +
+        '<td>' + esc(x.note || '—') + extra + '</td></tr>';
     }).join('');
     const table = '<div class="table-wrap"><table class="tbl"><thead><tr><th style="width:12%">轴</th><th style="width:22%">判定</th><th>依据</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     const trail = (oct.trail || []).map(function (t) {
@@ -371,6 +395,16 @@
     return (CFG.tags || {})[name] || (CFG.dimDefaultTag || {})[dimKey] || [];
   }
 
+  /* 指标行的方向描述必须与指标字典同源：单一序列的指标优先用 macro_v2 生成的 read_cn，
+     避免同一指标在增长卡写「环比回落」、在增长轴写「动能改善」。复合行（M1/M2、LPR）
+     一次展示多个口径，仍用数据层原有 read。 */
+  function readOf(name, fallback) {
+    const ks = guessSeries(name);
+    if (ks.length !== 1) return fallback;
+    const ind = ((MV().indicators) || {})[ks[0]];
+    return (ind && ind.read_cn) ? ind.read_cn : fallback;
+  }
+
   function metricRow(dimKey, m) {
     if (!m) return '';
     if (m.pending) return '<div class="pend">' + m.note + '</div>';
@@ -380,7 +414,7 @@
     const tg = tagsOf(dimKey, nm);
     const tagHTML = tg.length ? '<span class="itag">' + tg.join(' · ') + '</span>' : '';
     if (!hasVal) return '<div class="mrow"><span class="mn">' + nm + tagHTML + '</span><span class="mv">未取到</span></div>';
-    const sub = [m.date, m.read].filter(Boolean).join(' · ');
+    const sub = [m.date, readOf(nm, m.read)].filter(Boolean).join(' · ');
     let bar = '';
     if (!isNil(m.pctile_1y)) {
       const p = Math.max(2, Math.round(m.pctile_1y * 100));
@@ -395,12 +429,21 @@
     const st = ((DATA.dims || {})[k] || {}).state || {};
     const ax = (MV().axes || {})[k];
     if (!ax) return st;
+    // 流动性：价与量分开，标签用组合结论，不合并成单一「宽松/收紧」
+    if (k === 'liquidity') {
+      const pstate = ((ax.price || {}).state) || 'na';
+      const tone = pstate === 'loose' ? 'pos' : pstate === 'tight' ? 'neg' : 'mid';
+      return { label: ax.combo || '不可判', tone: tone, note: ax.combo_note || ax.note };
+    }
+    // 通胀：标签用来源类型，不写笼统的「通胀上行」
+    if (k === 'inflation') {
+      const tone = ax.type_id === 'low' ? 'pos' : ax.type_id === 'both' ? 'neg' : 'mid';
+      return { label: ax.type || ax.label, tone: tone, note: ax.lead || ax.note };
+    }
     const up = ax.direction === 'up';
     const flat = ax.direction === 'flat';
-    const short = k === 'liquidity'
-      ? (flat ? '持平' : (up ? '宽松' : '收紧'))
-      : (flat ? '走平' : (up ? '上行' : '下行'));
-    const tone = flat ? 'mid' : (k === 'inflation' ? (up ? 'neg' : 'pos') : (up ? 'pos' : 'neg'));
+    const short = flat ? '走平' : (up ? '上行' : '下行');
+    const tone = flat ? 'mid' : (up ? 'pos' : 'neg');
     return { label: short, tone: tone, note: ax.note };
   }
 
@@ -416,6 +459,29 @@
     DIMS.forEach(function (d) {
       const g = dims[d.k] || {};
       const st = dimState(d.k);
+      // 流动性拆成两个子卡：资金价格与信用数量可以给出相反结论，不合并、不抵消
+      if (d.k === 'liquidity') {
+        const ax = (MV().axes || {}).liquidity || {};
+        const pc = ax.price || {}, qs = ax.quantity || {};
+        const card = el('div', 'dim dim-liq');
+        card.innerHTML = '<div class="dim-head"><b>' + d.name + '<em>' + d.en + '</em></b>' +
+          '<span class="dim-state ' + (st.tone || 'mid') + '">' + esc(ax.combo || '不可判') + '</span></div>' +
+          '<div class="liqpair">' +
+            '<div class="liqsub"><div class="ls-t">A 资金价格<span>' + esc(pc.src || '') + '</span></div>' +
+              '<b class="ls-v ' + (pc.state === 'loose' ? 'up' : pc.state === 'tight' ? 'down' : 'flat') + '">' +
+              esc(pc.label || '不可判') + '</b>' +
+              '<p>' + esc(pc.note || '缺数据') + '</p></div>' +
+            '<div class="liqsub"><div class="ls-t">B 信用数量<span>社融存量 + 贷款</span></div>' +
+              '<b class="ls-v ' + (qs.state === 'expanding' ? 'up' : qs.state === 'contracting' ? 'down' : 'flat') + '">' +
+              esc(qs.label || '不可判') + '</b>' +
+              '<p>' + esc(qs.note || '缺数据') + '</p></div>' +
+          '</div>' +
+          '<div class="liqfoot">' + esc(ax.combo_note || '') +
+            (ax.conflict ? '　<b class="warn">价与量方向相反，不做平均</b>' : '') + '</div>' +
+          '<div class="liqfoot dsrc">M1−M2 与 M1−PPI 仅作辅助，不再单独决定流动性方向</div>';
+        box.appendChild(card);
+        return;
+      }
       const col = function (list, title, hint) {
         const items = (list || []).filter(Boolean);
         const body = items.length ? items.map(function (m) { return metricRow(d.k, m); }).join('') : '<div class="pend">本栏数据待接入</div>';
@@ -453,7 +519,7 @@
           title: name,
           sub: (m.date || '') + '　' + (tg.length ? tg.join(' · ') : ''),
           html: sec('当前读数', '<div class="dheadline">' + metricVal(m).replace(/<\/?small>/g, '') + '</div>' +
-            (m.read ? '<p class="dtext">' + esc(m.read) + '</p>' : '')) +
+            (readOf(name, m.read) ? '<p class="dtext">' + esc(readOf(name, m.read)) + '</p>' : '')) +
             (hasChart ? sec('走势', '<div class="chart-body" id="d-chart"></div>' + legend) : '') +
             sec('标签', '<div class="dact">' + (tg[0] ? '领先性：' + tg[0] + '　' : '') + (tg[1] ? '传导链位置：' + tg[1] : '') +
               '<br><span class="dsrc">领先 / 同步 / 滞后按东财框架；政策目标 → 中间过程 → 经济结果按长江框架</span></div>') +
@@ -735,12 +801,21 @@
     const row = function (k, label, val, note) {
       return '<div class="axrow"><div class="axrow-t">' + label + '<span>' + val + '</span></div><p>' + note + '</p></div>';
     };
+    const gc = mv.credit_gate || {};
+    const liq = ax.liquidity || {};
+    const inf = ax.inflation || {};
     $('#oct-read').innerHTML =
+      '<div class="octhead">' + esc((mv.state || {}).headline || oct.headline || '') + '</div>' +
       '<div class="octname"><b>' + esc(oct.name) + '</b><span>' + esc(oct.meaning) + '</span></div>' +
       row('g', '增长轴', ax.growth ? ax.growth.label : '待定', esc((ax.growth || {}).note || '')) +
-      row('i', '通胀轴', ax.inflation ? ax.inflation.label : '待定', esc((ax.inflation || {}).note || '')) +
-      row('l', '流动性轴', ax.liquidity ? ax.liquidity.label : '待定', esc((ax.liquidity || {}).note || '')) +
+      row('i', '通胀轴 · ' + esc(inf.type || '待分类'),
+        esc(inf.label || '待定'),
+        esc(inf.note || '')) +
+      row('l', '资金价格', esc((liq.price || {}).label || '待定'), esc((liq.price || {}).note || '')) +
+      '<div class="axrow gate"><div class="axrow-t">信用闸门<span>' + esc(gc.label || '不可判') + '</span></div>' +
+        '<p>' + esc(gc.note || '信用数量数据不足') + '</p></div>' +
       '<div class="octasset">资产倾向：' + esc(oct.assets || '—') + '</div>' +
+      '<div class="octasset dsrc">流动性轴只用资金价格；信用数量单列，不参与卦限合成</div>' +
       '<button class="btn ghost mt8" id="oct-more" type="button">看判定规则与近 12 个月轨迹</button>';
     const b = $('#oct-more');
     if (b) b.addEventListener('click', octantDrawer);
@@ -809,22 +884,44 @@
     }
     const line = { name: '政策强度', points: (p.series || []).map(function (x) { return [x.m, x.v]; }), color: cssVar('--accent') };
     MC.draw(host, { lines: [line], nd: 2, zero: true, height: Math.max(host.clientHeight || 196, 170) });
-    $('#pol-read').innerHTML =
-      '<div class="polbig"><b>' + pct(p.percentile) + '</b><span>近 5 年分位</span>' +
-      '<em>指数 ' + n(p.index, 2) + (p.asof ? '　·　数据截至 ' + esc(p.asof) : '') + '</em></div>' +
-      '<ul class="rule">' + (p.parts || []).map(function (x) {
-        return '<li>' + x.k + '：z = ' + x.z + '（权重 ' + x.w + '）　<span class="dsrc">' + esc(x.detail || '') + '</span></li>';
-      }).join('') + '</ul>' +
-      '<div class="kfoot">' + esc(p.missing || '') + '</div>' +
-      '<button class="btn ghost mt8" id="pol-more" type="button">看公式与口径</button>';
+    const stopped = p.status === 'stopped';
+    const partsHTML = (p.parts || []).map(function (x) {
+      return '<li>' + x.k + '：z = ' + x.z + '（权重 ' + x.w + '，' +
+        (x.kind === 'proxy' ? '代理数据' : '直接数据') + '）　<span class="dsrc">' + esc(x.detail || '') + '</span></li>';
+    }).join('') +
+      (stopped ? '<li class="miss">专项债进度：权重 0.2，<b>未知</b>（接口不可得，不重新归一）</li>' : '');
+    // 证据不足时主页面不下定量标签，但仍保留走势与成分，供查看与复核
+    $('#pol-read').innerHTML = stopped
+      ? '<div class="polbig stopped"><b>证据不足</b><span>本期不作定量判定</span>' +
+        '<em>' + esc(p.degraded_reason || '') + '</em></div>' +
+        '<ul class="rule">' + partsHTML + '</ul>' +
+        '<div class="kfoot">指数 ' + n(p.index, 2) + '、近 5 年分位 ' + pct(p.percentile) +
+        ' 在口径上仍可计算，但代理与缺失权重合计 ' + pct(p.non_direct_share) +
+        '，因此仅作背景参考，不参与主结论投票，也不据此给出「观望」「宽松」这类确定标签。</div>' +
+        '<button class="btn ghost mt8" id="pol-more" type="button">看公式与口径</button>'
+      : '<div class="polbig"><b>' + pct(p.percentile) + '</b><span>近 5 年分位</span>' +
+        '<em>指数 ' + n(p.index, 2) + (p.asof ? '　·　数据截至 ' + esc(p.asof) : '') +
+        '　·　直接数据覆盖 ' + pct(p.direct_coverage) + '</em></div>' +
+        '<ul class="rule">' + partsHTML + '</ul>' +
+        '<div class="kfoot">' + esc(p.missing_note || '') + '</div>' +
+        '<button class="btn ghost mt8" id="pol-more" type="button">看公式与口径</button>';
     const b = $('#pol-more');
     if (b) b.addEventListener('click', function () {
       openDrawer({
         title: '政策强度指数',
-        sub: '分位 ' + pct(p.percentile) + '　指数 ' + n(p.index, 2),
+        sub: (stopped ? '证据不足' : '分位 ' + pct(p.percentile)) + '　指数 ' + n(p.index, 2),
         html: sec('公式', '<div class="dact">' + esc(p.formula) + '</div>') +
-          sec('可用成分', metricsHTML((p.parts || []).map(function (x) { return { k: x.k + '（w=' + x.w + '）', v: 'z ' + x.z, n: x.detail }; }))) +
-          sec('缺口与处理', '<p class="dtext">' + esc(p.missing) + '</p>' + noteHTML(esc(p.note))) +
+          sec('成分与来源', metricsHTML((p.parts || []).map(function (x) {
+            return { k: x.k + '（w=' + x.w + '，' + (x.kind === 'proxy' ? '代理' : '直接') + '）', v: 'z ' + x.z, n: x.detail };
+          }))) +
+          sec('权重与覆盖率', metricsHTML([
+            { k: '直接数据覆盖', v: pct(p.direct_coverage), n: '直接可用权重占总权重' },
+            { k: '代理权重', v: pct(p.proxy_share), n: '以代理口径代替' },
+            { k: '缺失权重', v: pct(1 - (p.coverage || 0)), n: '专项债进度接口不可得' },
+            { k: '非直接合计', v: pct(p.non_direct_share), n: '超过 50% 即不作定量判定' }
+          ])) +
+          sec('缺口与处理', '<p class="dtext">' + esc(p.degraded_reason || p.missing_note || '') + '</p>' +
+            noteHTML(esc(p.note))) +
           sec('走势', '<div class="chart-body" id="d-chart"></div>'),
         chart: { lines: [line], nd: 2, zero: true, height: 190 }
       });
@@ -938,52 +1035,67 @@
 
   function renderBudget() {
     const box = $('#budget');
-    const fac = {};
-    (MV().factors || []).forEach(function (f) { if (f.available) fac[f.id] = f.score; });
-    if (!Object.keys(fac).length) { box.innerHTML = '<div class="pend">因子数据待接入</div>'; return; }
-    const rows = (CFG.assets || []).map(function (a) {
-      const ex = (CFG.exposure || {})[a] || {};
-      let num = 0, den = 0;
-      for (const k in ex) { if (fac[k] != null) { num += ex[k] * fac[k]; den += Math.abs(ex[k]); } }
-      const score = den ? num / den : 0;
-      const base = CFG.assetBase[a];
-      return { a: a, base: base, score: score, raw: base * Math.pow(2, score) };
-    });
-    const sum = rows.reduce(function (s, r) { return s + r.raw; }, 0);
-    rows.forEach(function (r) { r.w = r.raw / sum * 100; });
-    const max = Math.max.apply(null, rows.map(function (r) { return Math.max(r.base, r.w); }));
+    const b = MV().budget || {};
+    if (!b.available) { box.innerHTML = '<div class="pend">' + esc(b.note || '资产目标权重待接入') + '</div>'; return; }
+    const rows = b.rows || [];
+    const tone = function (r) { return r.trend_broken === false ? 'pos' : r.trend_broken === true ? 'neg' : 'mid'; };
     box.innerHTML =
-      '<div class="budhead"><span class="bk">资产</span><span class="bk">基准</span><span class="bk">调整后</span><span class="bk">偏离</span></div>' +
+      '<div class="table-wrap"><table class="tbl budtbl"><thead><tr>' +
+        '<th style="width:12%">资产</th><th style="width:9%">基准</th><th style="width:9%">目标</th>' +
+        '<th style="width:14%">趋势</th><th style="width:9%">执行</th><th style="width:11%">实际暴露</th><th>偏离原因</th>' +
+      '</tr></thead><tbody>' +
       rows.map(function (r) {
-        const d = r.w - r.base;
-        return '<div class="budrow"><span class="ba">' + r.a + '</span>' +
-          '<span class="bbar"><i style="width:' + (r.base / max * 100) + '%"></i></span><em>' + r.base + '%</em>' +
-          '<span class="bbar alt"><i style="width:' + (r.w / max * 100) + '%"></i></span><b>' + r.w.toFixed(1) + '%</b>' +
-          '<span class="bd ' + (d > 0.3 ? 'up' : d < -0.3 ? 'down' : 'flat') + '">' + (d > 0 ? '▲' : d < 0 ? '▼' : '—') + ' ' + Math.abs(d).toFixed(1) + 'pp</span>' +
-          '<span class="bs">得分 ' + r.score.toFixed(2) + '</span></div>';
+        return '<tr><td><b>' + r.asset + '</b></td>' +
+          '<td>' + r.base + '%</td>' +
+          '<td>' + r.target.toFixed(1) + '%</td>' +
+          '<td class="' + tone(r) + '">' + esc(r.trend_state) + '</td>' +
+          '<td>' + r.exec_w.toFixed(1) + '%</td>' +
+          '<td>' + r.exposure.toFixed(1) + '%</td>' +
+          '<td class="bs">' + esc(r.reason) + '</td></tr>';
       }).join('') +
-      '<div class="kfoot">调整后权重 = 基准 × 2^资产得分，再归一化到 100%；得分 = 六因子得分按资产暴露加权平均。' +
-      '<button class="linkbtn" id="bud-more" type="button">看暴露矩阵</button></div>';
-    const b = $('#bud-more');
-    if (b) b.addEventListener('click', function () {
-      const head = '<tr><th style="width:14%">资产</th>' + (MV().factors || []).map(function (f) { return '<th>' + f.name + '</th>'; }).join('') + '<th>得分</th></tr>';
-      const body = (CFG.assets || []).map(function (a) {
-        const ex = (CFG.exposure || {})[a] || {}, r = rows.filter(function (x) { return x.a === a; })[0];
-        return '<tr><td>' + a + '</td>' + (MV().factors || []).map(function (f) { return '<td>' + (ex[f.id] == null ? '—' : ex[f.id]) + '</td>'; }).join('') +
-          '<td>' + r.score.toFixed(2) + '</td></tr>';
+      '</tbody></table></div>' +
+      '<div class="budtotal"><span>宏观总仓位 <b>' + b.total_pct + '%</b></span>' +
+        '<span>风险资产执行 <b>' + b.risk_exec_pct + '%</b></span>' +
+        '<span>现金及未执行 <b>' + b.cash_pct + '%</b></span></div>' +
+      '<div class="kfoot">实际总暴露 = 宏观总仓位 × 执行权重。破位资产的执行权重不超过基准，强破位只执行目标的三到五成，' +
+      '减仓部分留作现金、不强行归一化。' +
+      '<button class="linkbtn" id="bud-more" type="button">看暴露矩阵与四层裁决</button></div>';
+    const btn = $('#bud-more');
+    if (btn) btn.addEventListener('click', function () {
+      const facs = MV().factors || [];
+      const head = '<tr><th>资产</th>' + facs.map(function (f) { return '<th>' + f.name + '</th>'; }).join('') +
+        '<th>得分</th><th>目标</th></tr>';
+      const body = rows.map(function (r) {
+        const ex = (CFG.exposure || {})[r.asset] || {};
+        return '<tr><td>' + r.asset + '</td>' +
+          facs.map(function (f) { return '<td>' + (ex[f.id] == null ? '—' : ex[f.id]) + '</td>'; }).join('') +
+          '<td>' + r.score.toFixed(2) + '</td><td>' + r.target.toFixed(1) + '%</td></tr>';
+      }).join('');
+      const detail = rows.map(function (r) {
+        return '<tr><td>' + r.asset + '</td><td>' + r.target.toFixed(1) + '%</td>' +
+          '<td>' + esc(r.trend_state) + '</td><td>' + r.exec_w.toFixed(1) + '%</td>' +
+          '<td>' + r.exposure.toFixed(1) + '%</td><td>' + esc(r.exec_rule || '') + '</td></tr>';
       }).join('');
       openDrawer({
-        title: '风险预算 · 暴露矩阵',
-        sub: '乘法规则：w = 基准 × 2^得分',
-        html: sec('矩阵', '<div class="table-wrap"><table class="tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>') +
-          sec('步骤', stepsHTML([
-            '资产得分 = Σ(因子得分 × 暴露权重) ÷ Σ|暴露权重|',
-            '调整权重 = 基准权重 × 2^得分',
-            '重新归一化到 100%，得到建议权重',
-            '趋势保护层：任一资产趋势破位时，应下调该资产权重而非机械执行'
+        title: '资产配置 · 四层裁决',
+        sub: '数据健康度 → 宏观总仓位 → 资产目标权重 → 趋势执行权重',
+        html: sec('结果', '<div class="dheadline">总仓位 ' + b.total_pct + '%（' + esc(b.total_label || '') +
+            '），风险资产执行 ' + b.risk_exec_pct + '%，现金及未执行 ' + b.cash_pct + '%</div>') +
+          sec('暴露矩阵', '<div class="table-wrap"><table class="tbl"><thead>' + head + '</thead><tbody>' + body +
+            '</tbody></table></div>') +
+          sec('四层裁决顺序', stepsHTML([
+            '第一层 数据健康度：决定结论能否发布，当前为 ' + esc((MV().release || {}).label || '—'),
+            '第二层 宏观总仓位：基钦方向 × 季节方向 → ' + esc(b.total_label || '—'),
+            '第三层 资产目标权重：基准 × 2^得分 后归一化到 100%，只代表目标不等于成交',
+            '第四层 趋势执行权重：破位不超配、强破位分步执行、减仓留现金不强制归一'
           ])) +
-          sec('基准', '<div class="dact">A股 ' + CFG.assetBase['A股'] + '%　利率债 ' + CFG.assetBase['利率债'] + '%　商品 ' + CFG.assetBase['商品'] + '%　黄金 ' + CFG.assetBase['黄金'] + '%</div>') +
-          noteHTML('暴露权重为静态配置（config.js），可按研究框架自行调整；本表仅为研究参考，不构成投资建议。')
+          sec('逐资产执行', '<div class="table-wrap"><table class="tbl"><thead><tr>' +
+            '<th>资产</th><th>目标</th><th>趋势</th><th>执行</th><th>实际暴露</th><th>执行规则</th></tr></thead><tbody>' +
+            detail + '</tbody></table></div>') +
+          sec('基准与底数', '<div class="dact">A股 ' + (CFG.assetBase || {})['A股'] + '%　利率债 ' +
+            (CFG.assetBase || {})['利率债'] + '%　商品 ' + (CFG.assetBase || {})['商品'] + '%　黄金 ' +
+            (CFG.assetBase || {})['黄金'] + '%　底数 2（得分每 +1，权重翻倍）</div>') +
+          noteHTML((b.rule || '') + '　' + (b.formula || ''))
       });
     });
   }
@@ -1080,8 +1192,16 @@
     });
     $('#ev-count').textContent = '显示 ' + items.length + ' / ' + (ind.items || []).length + ' 个行业' +
       (EV_ALL ? '' : '（仅本月触发）') + '　灰底事件＝IR 未达 0.7 或次数 < 8';
+    // 双引擎裁决类别，直接标在事件库里，避免只在别处看结论
+    const vb = MV().industry_verdict || {};
+    const cat = {};
+    (vb.executable || []).forEach(function (x) { cat[x.name] = ['可执行', 'pos']; });
+    (vb.watch || []).forEach(function (x) { cat[x.name] = ['观察', 'mid']; });
+    (vb.trade_only || []).forEach(function (x) { cat[x.name] = ['仅事件', 'alt']; });
+    (vb.crowded || []).forEach(function (x) { cat[x.name] = ['拥挤降级', 'warn']; });
     box.innerHTML =
-      '<thead><tr><th style="width:12%">行业</th><th style="width:36%">触发事件</th><th style="width:8%">IR</th><th style="width:8%">次数</th><th style="width:18%">拥挤度</th><th>生命周期</th></tr></thead><tbody>' +
+      '<thead><tr><th style="width:11%">行业</th><th style="width:30%">触发事件</th><th style="width:7%">IR</th>' +
+      '<th style="width:7%">次数</th><th style="width:10%">结论</th><th style="width:16%">拥挤度</th><th>生命周期</th></tr></thead><tbody>' +
       (items.length ? items.map(function (i) {
         const ev = (i.events || []);
         const evTxt = ev.length ? ev.map(function (e) {
@@ -1090,13 +1210,15 @@
         const best = ev.length ? ev.slice().sort(function (a, b) { return (b.ir || -9) - (a.ir || -9); })[0] : null;
         const heat = i.heat_pct;
         const hcls = heat > 0.9 ? 'high' : heat < 0.35 ? 'low' : '';
+        const cc = cat[i.name];
         return '<tr data-name="' + esc(i.name) + '"><td>' + i.name + '</td><td>' + evTxt + '</td>' +
           '<td class="' + (best && best.ir >= 0.7 ? 'up' : '') + '">' + (best && best.ir != null ? best.ir : '—') + '</td>' +
           '<td>' + (best ? best.n : '—') + '</td>' +
+          '<td>' + (cc ? '<span class="vtag ' + cc[1] + '">' + cc[0] + '</span>' : '<span class="dsrc">—</span>') + '</td>' +
           '<td><div class="hbar"><i class="' + hcls + '" style="width:' + Math.max(3, Math.round((heat || 0) * 100)) + '%"></i></div>' +
           '<span class="hval">' + pct(heat) + '</span></td>' +
           '<td><span class="ltag ' + labCls(i.label) + '">' + i.label + '</span></td></tr>';
-      }).join('') : '<tr><td colspan="6" class="chart-empty">没有匹配的行业</td></tr>') + '</tbody>';
+      }).join('') : '<tr><td colspan="7" class="chart-empty">没有匹配的行业</td></tr>') + '</tbody>';
 
     $$('tr[data-name]', box).forEach(function (tr) {
       tr.addEventListener('click', function () {
@@ -1137,6 +1259,34 @@
           '数据：申万指数（index_hist_sw）'
         ]))
     });
+  }
+
+  /* 5.0 本期裁决：把双引擎的最终结论放到模块最前面，避免读者从 5.1 的事件表里自己推 */
+  function renderIndustryVerdict() {
+    const box = $('#indverdict');
+    if (!box) return;
+    const vb = MV().industry_verdict || {};
+    if (!vb.available) {
+      box.innerHTML = '<div class="pend">行业裁决待接入</div>';
+      return;
+    }
+    const tone = vb.verdict === 'executable' ? 'pos' : vb.verdict === 'none' ? 'neg' : 'mid';
+    const cnt = vb.counts || {};
+    const tag = function (label, v, cls) {
+      return '<div class="vnum ' + cls + '"><b>' + (v || 0) + '</b><span>' + label + '</span></div>';
+    };
+    box.innerHTML =
+      '<div class="dheadline ' + tone + '">' + esc(vb.label || '本期无行业结论') + '</div>' +
+      '<div class="vnums">' +
+        tag('可执行（双确认）', cnt.executable, 'pos') +
+        tag('宏观观察池', cnt.watch, 'mid') +
+        tag('仅事件（交易性）', cnt.trade_only, 'alt') +
+        tag('高拥挤降级', cnt.crowded, 'warn') +
+      '</div>' +
+      (vb.conflict ? '<p class="vconflict"><b>冲突提示</b>' + esc(vb.conflict_note || '') +
+        '。两套引擎方向不一致时不取其一，整体降级为观察。</p>' : '') +
+      sec('推导链', stepsHTML(vb.chain || [])) +
+      '<p class="dtext">' + esc(vb.rule || '') + '</p>';
   }
 
   function renderStageMap() {
@@ -1304,6 +1454,7 @@
     renderErp();
     renderTrend();
     renderEvents();
+    renderIndustryVerdict();
     renderStageMap();
     renderLifecycle();
     renderCrowd();

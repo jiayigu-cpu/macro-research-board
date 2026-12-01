@@ -1253,3 +1253,77 @@ html { scroll-behavior: smooth; }
 }
 .chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .chart-legend i { width: 12px; height: 2px; border-radius: 1px; flex: 0 0 auto; }
+
+/* ============================================================
+   口径改造新增：数据健康度 / 流动性双子卡 / 四层权重表
+   颜色只用变量，浅色主题下自动跟随
+   ============================================================ */
+.v3gate { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--glass); font-size: 11.5px; color: var(--ink-2); }
+.v3gate em { font-style: normal; color: var(--muted); font-size: 10.5px; letter-spacing: .4px; }
+.v3gate b { color: var(--ink); font-weight: 600; }
+.v3gate span { color: var(--muted); font-size: 10.5px; }
+
+.dh { font-size: 10.5px; }
+.dh.ok { color: var(--accent); }
+.dh.warn { color: var(--alt); }
+.dh.bad { color: var(--up); }
+
+.octhead { font-size: 15px; font-weight: 600; letter-spacing: -.2px; color: var(--ink);
+  padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.axrow.gate { border-left: 2px solid var(--accent); padding-left: 10px; margin-left: -2px; }
+
+.liqpair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.liqsub { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass); }
+.ls-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 11px; color: var(--ink-2); margin-bottom: 6px; }
+.ls-t span { font-size: 9.5px; color: var(--muted); }
+.ls-v { display: block; font-size: 17px; font-weight: 650; letter-spacing: -.3px; margin-bottom: 5px; }
+.ls-v.up { color: var(--accent); }
+.ls-v.down { color: var(--alt); }
+.ls-v.flat { color: var(--ink-2); }
+.liqsub p { margin: 0; font-size: 10.5px; line-height: 1.7; color: var(--muted); }
+.liqfoot { margin-top: 10px; font-size: 10.5px; line-height: 1.75; color: var(--ink-2); }
+.liqfoot .warn { color: var(--alt); }
+@media (max-width: 640px) { .liqpair { grid-template-columns: 1fr; } }
+
+.budtbl td, .budtbl th { font-size: 11.5px; }
+.budtbl td.bs { color: var(--muted); font-size: 10.5px; }
+.budtbl td.pos { color: var(--accent); }
+.budtbl td.neg { color: var(--alt); }
+.budtbl td.mid { color: var(--muted); }
+.budtotal { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px;
+  border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.budtotal b { color: var(--ink); font-family: var(--mono); font-size: 13px; }
+
+.polbig.stopped b { font-size: 19px; letter-spacing: -.2px; }
+.polbig.stopped span { color: var(--muted); }
+.rule li.miss { color: var(--muted); }
+
+/* 事件库裁决标签 */
+.vtag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 10px; line-height: 1.6; white-space: nowrap; }
+.vtag.pos { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--line-2); }
+.vtag.mid { color: var(--muted); border: 1px solid var(--line); }
+.vtag.alt { color: var(--alt); background: var(--alt-soft); }
+.vtag.warn { color: var(--alt); border: 1px dashed var(--line-2); }
+
+/* 5.0 本期裁决：四个计数 + 冲突提示 */
+.vnums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0 4px; }
+.vnum { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2, transparent); }
+.vnum b { display: block; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 22px; line-height: 1.2; color: var(--ink); }
+.vnum span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.vnum.pos { border-color: var(--line-2); }
+.vnum.pos b { color: var(--accent); }
+.vnum.alt b { color: var(--alt); }
+.vnum.warn { border-style: dashed; }
+.vnum.warn b { color: var(--alt); }
+.vconflict { margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid var(--alt); background: var(--alt-soft);
+  border-radius: 0 8px 8px 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-2, var(--ink)); }
+.vconflict b { color: var(--alt); margin-right: 6px; }
+@media (max-width: 720px) { .vnums { grid-template-columns: repeat(2, 1fr); } }
+
+/* 三轴表里的资产含义补充行（通胀分类各不同） */
+.axasset { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line);
+  font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.axasset::before { content: "资产含义："; color: var(--ink); opacity: .75; }

@@ -20,5 +20,8 @@ turnover_cache.json
 # 公开市场操作公告缓存（同上，增量抓取用）
 omo_cache.json
 
+# 回购定盘利率缓存（DR007，按月增量抓取）
+dr_cache.json
+
 # 工作台本地记忆与自动化记录（含运维信息，不外发）
 .workbuddy/

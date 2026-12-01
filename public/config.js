@@ -20,9 +20,9 @@ window.MACRO_CFG = {
   ],
 
   axis: [
-    { k: 'growth', n: '增长', short: '增长', dir: '三票多数决：IAV 3MA 环比 / PMI 连续两月位置 / 螺纹钢对 60 日线' },
-    { k: 'inflation', n: '通胀', short: '通胀', dir: '0.4×CPI + 0.6×PPI，3MA 对 3 期前' },
-    { k: 'liquidity', n: '流动性', short: '流动性', dir: 'M1−M2 上行，或 M1−PPI 高于历史中位' }
+    { k: 'growth', n: '增长', short: '增长', dir: '三票多数决：工业增加值 MA3 环比 / PMI 连续两月位置 / 螺纹钢对 60 日线' },
+    { k: 'inflation', n: '通胀', short: '通胀', dir: '主标签由 CPI 与 PPI 各自方向组合：双端通胀 / 成本推升 / 居民端通胀 / 低通胀；合成值只作详情参考' },
+    { k: 'liquidity', n: '流动性', short: '流动性', dir: '只用资金价格：DR007 相对 7 天 OMO 的偏离与 20 日均值；信用数量单列为闸门，不参与卦限' }
   ],
 
   /* ---------- 仓位：基钦 × 季节 ---------- */

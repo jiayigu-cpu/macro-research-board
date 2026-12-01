@@ -22,12 +22,21 @@ SER = data["series"]
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 
 
-def http_get(url, referer=None, timeout=15):
+import ssl
+try:  # 优先用 certifi 的根证书，避免某些 Python 发行版（如 macOS framework 版）缺根证
+    import certifi as _certifi
+    SSL_CTX = ssl.create_default_context(cafile=_certifi.where())
+except Exception:
+    SSL_CTX = ssl.create_default_context()
+
+
+def http_get(url, referer=None, timeout=15, insecure=False):
     headers = {"User-Agent": UA}
     if referer:
         headers["Referer"] = referer
+    ctx = ssl._create_unverified_context() if insecure else SSL_CTX
     return urllib.request.urlopen(
-        urllib.request.Request(url, headers=headers), timeout=timeout).read()
+        urllib.request.Request(url, headers=headers), timeout=timeout, context=ctx).read()
 
 
 # ---- Tushare（可选增强）------------------------------------------------
@@ -1612,6 +1621,79 @@ def industry_block():
             "missed": fails}
 
 
+DR_CACHE = os.path.join(BASE, "dr_cache.json")
+CNM_FRR = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/FrrHis"
+
+
+def _dr_month(y, m):
+    """拉某月的银行间回购定盘利率。货币网 ags 接口单次跨度超过约一个月会返回空，按月拉。"""
+    import calendar
+    last = calendar.monthrange(y, m)[1]
+    url = "%s?lang=CN&startDate=%04d-%02d-01&endDate=%04d-%02d-%02d" % (CNM_FRR, y, m, y, m, last)
+    raw = http_get(url, referer="https://www.chinamoney.com.cn/")
+    d = json.loads(raw.decode("utf-8", "ignore"))
+    out = {}
+    for r in d.get("records") or []:
+        vm = r.get("frValueMap") or {}
+        dt = vm.get("date") or r.get("lfiProducDate")
+        if not dt:
+            continue
+        row = {}
+        for src, dst in (("FDR007", "dr007"), ("FR007", "fr007"), ("FDR001", "dr001")):
+            try:
+                row[dst] = float(vm.get(src))
+            except (TypeError, ValueError):
+                pass
+        if row:
+            out[str(dt)[:10]] = row
+    return out
+
+
+def dr_block():
+    """银行间回购定盘利率。FDR007 即 DR007（存款类机构 7 天质押式回购定盘利率），
+    是「资金价格」的主口径；FR007 含非银，用于观察分层。
+
+    接口单次查询跨度有限，按月增量拉取并落 dr_cache.json：首次回填 24 个月约 25 次请求，
+    之后每轮只补缺失月份。
+    """
+    cache = {}
+    if os.path.exists(DR_CACHE):
+        try:
+            with open(DR_CACHE, encoding="utf-8") as f:
+                cache = json.load(f)
+        except Exception:
+            cache = {}
+    have = {k[:7] for k in cache}
+    months, y, m = [], TODAY.year, TODAY.month
+    for _ in range(24):
+        months.append((y, m))
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    for (yy, mm) in months:
+        if "%04d-%02d" % (yy, mm) in have:
+            continue
+        try:
+            cache.update(_dr_month(yy, mm))
+        except Exception:
+            pass
+        time.sleep(0.3)
+    if not cache:
+        return None
+    try:
+        with open(DR_CACHE, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False)
+    except Exception:
+        pass
+    labels = sorted(cache)[-520:]
+    put("dr007", labels, [cache[k].get("dr007") for k in labels], unit="%", freq="D", nd=2, keep=520)
+    put("fr007", labels, [cache[k].get("fr007") for k in labels], unit="%", freq="D", nd=2, keep=520)
+    put("dr001", labels, [cache[k].get("dr001") for k in labels], unit="%", freq="D", nd=2, keep=520)
+    last = labels[-1]
+    return {"date": last, "dr007": cache[last].get("dr007"), "fr007": cache[last].get("fr007"),
+            "dr001": cache[last].get("dr001"), "n": len(labels), "src": "中国货币网 回购定盘利率"}
+
+
 def rrr_block():
     """存款准备金率。来源：akshare macro_china_reserve_requirement_ratio（央行公告，事件驱动，
     有调整即新增一行，无调整不新增）。数据按公布时间倒序，需要按「生效时间」正序后取末值。
@@ -1753,7 +1835,7 @@ def mlf_block():
 v2_extra = {}
 for _name, _fn in [("sf", sf_block), ("fai", fai_block), ("margin", margin_block),
                    ("flow", flow_block), ("div", div_block), ("gold_fut", gold_fut_block),
-                   ("shibor_m", shibor_monthly_block), ("rrr", rrr_block),
+                   ("shibor_m", shibor_monthly_block), ("dr", dr_block), ("rrr", rrr_block),
                    ("omo", omo_block), ("tools", tools_block), ("mlf", mlf_block)]:
     r = block("v2_" + _name, _fn)
     if r:
