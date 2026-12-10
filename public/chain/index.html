@@ -1,0 +1,4707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>华为产业链图谱</title>
+<style>
+    
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --bg:#050a12;            /* 与宏观看板同一底色 */
+    --bg-soft:#070d17;
+    --panel:#0b131e;
+    --panel-soft:rgba(11,19,30,.9);
+    --glass:rgba(150,220,210,.03);
+    --glass-2:rgba(150,220,210,.06);
+    --line:rgba(96,190,182,.14);
+    --line-2:rgba(96,190,182,.26);
+    --txt:#e8f2f1;
+    --ink-2:#aebfc6;
+    --dim:#6a8090;
+    --accent:#2fbdb0;
+    --accent-2:#45c6e0;
+    --accent-soft:rgba(47,189,176,.11);
+    --alt:#8c9bf0;
+    --hw:#d84450;            /* 中心华为沿用看板红 */
+    --gold:#c9a227;          /* 哈勃参股环 */
+    --mono:"SF Mono","JetBrains Mono","Roboto Mono",Menlo,Consolas,monospace;
+  }
+  html,body{height:100%;overflow:hidden;background:var(--bg);}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC","Noto Sans CJK SC",sans-serif;
+    color:var(--txt);
+    -webkit-font-smoothing:antialiased;
+  }
+  #stage{
+    position:fixed; inset:0;
+    background:
+      radial-gradient(circle at 50% 48%, rgba(232,56,79,.075) 0%, rgba(6,9,16,0) 42%),
+      radial-gradient(circle at 78% 12%, rgba(59,130,246,.06) 0%, rgba(6,9,16,0) 38%),
+      radial-gradient(circle at 14% 86%, rgba(20,184,166,.05) 0%, rgba(6,9,16,0) 36%),
+      var(--bg);
+    cursor:grab;
+  }
+  #stage.grabbing{cursor:grabbing;}
+  #graph{width:100%;height:100%;display:block;}
+
+  /* ---- 链接 ---- */
+  .link{stroke-linecap:round;transition:opacity .18s;}
+  .link{stroke:rgba(96,190,182,.55);opacity:.15;}
+  .link.trunk{opacity:.34;stroke:rgba(126,226,210,.8);}
+  .link.direct{opacity:.22;stroke:var(--hw);}
+  .link.xspoke{opacity:.07;}
+  .link.lit{opacity:.95 !important;stroke-width:1.6px;}
+  .link.dim{opacity:.035 !important;}
+  .link.hidden{display:none;}
+
+  /* ---- 节点 ---- */
+  .node{cursor:pointer;transition:opacity .18s;}
+  .node .dot{stroke:rgba(5,10,18,.9);stroke-width:1.2;opacity:.94;}
+  .node.company .dot{fill:currentColor;}
+  .node.cat .dot{fill:currentColor;stroke:rgba(6,9,16,.9);stroke-width:2;}
+  .node.center .center-dot{fill:var(--hw);stroke:#e8909a;stroke-width:2.2;}
+  .node.center .halo{fill:rgba(216,68,80,.10);stroke:rgba(216,68,80,.24);stroke-width:1;}
+  .hb-ring{fill:none;stroke:var(--gold);stroke-width:1.1;stroke-dasharray:2.5 2.5;opacity:.62;}
+
+  .node text{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC","Noto Sans CJK SC",sans-serif;
+    font-size:calc(10.5px * var(--fs,1)); fill:var(--ink-2); pointer-events:none;
+    paint-order:stroke; stroke:rgba(6,9,16,.92); stroke-width:3px;
+    stroke-linejoin:round; font-weight:400;
+  }
+  .cat-name{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC","Noto Sans CJK SC",sans-serif;
+    font-size:calc(14px * var(--fs,1)); font-weight:700; fill:var(--txt); opacity:1; letter-spacing:.6px;
+    paint-order:stroke; stroke:rgba(6,9,16,.95); stroke-width:4.8px;
+    stroke-linejoin:round; pointer-events:none;
+  }
+  .node.center text.center-name{
+    font-size:calc(21px * var(--fs,1)); font-weight:800; fill:#fff; stroke-width:4.5px; letter-spacing:2.5px;
+  }
+  .node.lit text{fill:#fff;}
+  .node.dim{opacity:.14;}
+  .node.hidden{display:none;}
+  .node.lab-off text.co-name{display:none !important;}
+
+  /* 标签分层 */
+  #graph[data-lv="1"] .node.company text.co-name{display:none;}
+  #graph[data-lv="1"] .node.company[data-rel="hi"] text.co-name{display:block;}
+  #graph[data-lv="2"] .node.company text.co-name{display:none;}
+  #graph[data-lv="2"] .node.company[data-rel="hi"] text.co-name,
+  #graph[data-lv="2"] .node.company[data-rel="mid"] text.co-name{display:block;}
+  #graph[data-lv="3"] .node.company text.co-name{display:block;}
+
+  /* ---- 顶栏 ---- */
+  header{
+    position:fixed; top:0; left:0; right:0; z-index:20;
+    padding:20px 26px 14px;
+    display:flex; align-items:flex-start; justify-content:space-between;
+    pointer-events:none;
+    background:linear-gradient(180deg, rgba(6,9,16,.9) 0%, rgba(6,9,16,0) 100%);
+  }
+  .brand h1{
+    font-size:19px; font-weight:800; letter-spacing:.5px;
+    display:flex; align-items:center; gap:9px;
+  }
+  .brand h1 i{
+    width:9px;height:9px;border-radius:50%;background:var(--hw);
+    box-shadow:0 0 12px 2px rgba(232,56,79,.6); display:inline-block;
+  }
+  .brand p{
+    font-size:11.5px; color:var(--dim); margin-top:6px; letter-spacing:.3px;
+  }
+  .brand p b{color:#a8bad4;font-weight:600;}
+  .brand p.src{font-size:10.5px;color:#5b6c84;margin-top:3px;}
+
+  .tools{display:flex; gap:9px; align-items:center; pointer-events:auto;}
+  .search{
+    position:relative;
+  }
+  .search input{
+    width:190px; padding:8px 12px 8px 30px;
+    background:rgba(20,28,43,.9); border:1px solid rgba(120,150,190,.22);
+    border-radius:8px; color:var(--txt); font-size:12px; outline:none;
+    transition:.2s; font-family:inherit;
+  }
+  .search input:focus{border-color:rgba(232,56,79,.6); width:220px;}
+  .search svg{position:absolute; left:9px; top:9px; opacity:.5;}
+  .zbtn{
+    width:31px;height:31px;border-radius:8px;
+    background:rgba(20,28,43,.9); border:1px solid rgba(120,150,190,.22);
+    color:#b9c8dd; cursor:pointer; font-size:15px; line-height:1;
+    display:flex;align-items:center;justify-content:center; transition:.18s;
+  }
+  .zbtn:hover{background:rgba(35,48,70,.95); color:#fff; border-color:rgba(120,150,190,.45);}
+
+  /* ---- 图例 ---- */
+  #legend{
+    position:fixed; left:50%; transform:translateX(-50%); bottom:13px; z-index:20;
+    display:flex; flex-wrap:wrap; justify-content:center; gap:5px;
+    max-width:94vw;
+    background:rgba(11,19,30,.92);
+    border:1px solid rgba(120,150,190,.18);
+    border-radius:10px; padding:8px 11px;
+  }
+  .lg{
+    display:flex; align-items:center; gap:5px;
+    background:none; border:none; color:#aab9cd; cursor:pointer;
+    font-size:11px; padding:4px 8px; border-radius:6px;
+    font-family:inherit; transition:.15s; white-space:nowrap;
+  }
+  .lg:hover{background:var(--glass-2); color:var(--txt);}
+  .lg i{width:7px;height:7px;border-radius:2px;flex:none;}
+  .lg span{color:#5d7089; font-size:9.5px; font-variant-numeric:tabular-nums;}
+  .lg.active{background:var(--accent-soft); color:var(--txt); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent);}
+
+  /* ---- 提示卡 ---- */
+  #tip{
+    position:fixed; z-index:60; pointer-events:none; opacity:0;
+    transform:translateY(4px); transition:opacity .15s, transform .15s;
+    max-width:310px;
+    background:var(--panel-soft);
+    border:1px solid rgba(120,150,190,.34);
+    border-radius:11px; padding:12px 14px;
+    box-shadow:0 14px 44px rgba(0,0,0,.6);
+  }
+  #tip.on{opacity:1; transform:translateY(0);}
+  .tt-h{font-size:13px; font-weight:700; color:var(--txt); display:flex; align-items:center; gap:7px;}
+  .dotc{width:8px;height:8px;border-radius:50%;flex:none; box-shadow:0 0 7px currentColor;}
+  .tt-sub{font-size:10.5px; color:var(--dim); margin-top:4px; letter-spacing:.2px;}
+  .tt-lab{
+    font-size:9.5px; color:var(--accent); margin-top:9px; letter-spacing:1px;
+    font-weight:600; opacity:.9;
+  }
+  .tt-row{font-size:11.5px; color:var(--ink-2); line-height:1.62; margin-top:3px;}
+  .tt-meta{
+    font-size:10px; color:var(--dim); margin-top:9px;
+    padding-top:8px; border-top:1px solid var(--line);
+  }
+
+  /* ---- 底部提示 ---- */
+  .hint{
+    position:fixed; right:22px; bottom:64px; z-index:20;
+    font-size:10.5px; color:#5c6e86; text-align:right; line-height:1.8;
+  }
+  .hint b{color:#8296b0; font-weight:600;}
+
+  @media (max-width:820px){
+    #legend{max-width:150px; padding:9px; font-size:10px;}
+    .brand h1{font-size:15px;}
+    .brand p{font-size:10px;}
+    .search input{width:120px;}
+  }
+
+  /* ================= 与宏观看板统一的皮肤层 ================= */
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC","Noto Sans CJK SC",sans-serif;}
+
+  /* 冷色氛围底：两处弱光晕 + 34px 点阵，与看板 body 同构 */
+  #stage{
+    background:
+      radial-gradient(1200px 560px at 50% 46%, rgba(36,168,163,.13), transparent 66%),
+      radial-gradient(1000px 480px at 84% 8%, rgba(38,120,170,.11), transparent 62%),
+      radial-gradient(circle, rgba(126,226,210,.055) 1px, transparent 1px) 0 0 / 34px 34px,
+      var(--bg);
+  }
+
+  /* 顶栏：看板 .top 的玻璃条 + 底部渐细线 */
+  header{
+    padding:14px 22px 12px;
+    background:color-mix(in srgb, var(--bg) 74%, transparent);
+    backdrop-filter:blur(18px) saturate(160%);
+    -webkit-backdrop-filter:blur(18px) saturate(160%);
+    border-bottom:1px solid var(--line);
+  }
+  header::after{
+    content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px;
+    background:linear-gradient(90deg,transparent,rgba(47,189,176,.5) 22%,rgba(69,198,224,.34) 60%,transparent);
+    opacity:.7; pointer-events:none;
+  }
+  .brand h1{font-size:16px; font-weight:700; letter-spacing:.2px; gap:10px;}
+  .brand h1 i{
+    width:18px; height:18px; border-radius:6px;
+    background:linear-gradient(150deg,#8fe9d3,#2fbdb0 50%,#247f8f);
+    box-shadow:0 0 20px -4px rgba(47,189,176,.85);
+  }
+  .brand p{color:var(--dim); letter-spacing:.02em;}
+  .brand p b{color:var(--ink-2); font-weight:600;}
+  .brand p.src{color:var(--dim); opacity:.72;}
+
+  /* 控件：胶囊 + 细线 + 玻璃 */
+  .search input{
+    height:28px; padding:0 12px 0 29px; border-radius:999px;
+    background:var(--glass); border:1px solid var(--line-2);
+    color:var(--txt); font-size:12px;
+  }
+  .search input::placeholder{color:var(--dim);}
+  .search input:focus{border-color:color-mix(in srgb,var(--accent) 55%,transparent); background:var(--accent-soft); width:210px;}
+  .search svg{left:10px; top:8px; opacity:.45;}
+  .zbtn{
+    width:28px; height:28px; border-radius:999px;
+    background:var(--glass); border:1px solid var(--line-2); color:var(--ink-2); font-size:14px;
+  }
+  .zbtn:hover{background:var(--accent-soft); color:var(--txt); border-color:color-mix(in srgb,var(--accent) 45%,transparent);}
+
+  /* 图例：看板的小胶囊组 */
+  #legend{
+    border:1px solid var(--line); border-radius:14px; padding:8px 10px; gap:4px;
+    background:rgba(11,19,30,.9);
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 24px 48px -34px rgba(0,0,0,.9);
+  }
+  .lg{color:var(--ink-2); font-size:11px; padding:4px 8px; border-radius:999px;}
+  .lg i{width:6px; height:6px; border-radius:50%;}
+  .lg span{color:var(--dim); font-size:9.5px; font-family:var(--mono);}
+
+  /* 提示卡 */
+  #tip{
+    border-radius:14px; border:1px solid var(--line-2);
+    box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 30px 60px -30px rgba(0,0,0,.95);
+  }
+  .tt-lab{letter-spacing:.12em; font-weight:600;}
+
+  .hint{color:var(--dim); opacity:.8;}
+  .hint b{color:var(--ink-2);}
+
+  /* 回到看板 */
+  .back{
+    position:fixed; left:20px; bottom:16px; z-index:30;
+    display:inline-flex; align-items:center; gap:6px;
+    height:26px; padding:0 12px; border-radius:999px;
+    border:1px solid var(--line); background:var(--glass); color:var(--ink-2);
+    font-size:11px; text-decoration:none; letter-spacing:.02em;
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    transition:color .15s, border-color .15s, background .15s;
+  }
+  .back:hover{color:var(--txt); border-color:color-mix(in srgb,var(--accent) 45%,transparent); background:var(--accent-soft);}
+  .back svg{opacity:.75;}
+
+  @media (max-width:820px){
+    header{padding:12px 16px 10px;}
+    .brand h1{font-size:14px;}
+    .search input{width:110px;}
+    .search input:focus{width:130px;}
+    .back{left:14px; bottom:12px;}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="graph" data-lv="1"></svg>
+</div>
+
+<header>
+  <div class="brand">
+    <h1><i></i>华为产业链图谱</h1>
+    <p><b id="stat"></b>　节点大小 = 华为链关联强度　金色虚线环 = 哈勃参股</p>
+    <p class="src">依据本地研究图片 158 张整理，关联强度为综合判断口径，非财务占比</p>
+  </div>
+  <div class="tools">
+    <div class="search">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8fa3bd" stroke-width="2.4">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>
+      </svg>
+      <input id="search" placeholder="搜索公司…" autocomplete="off">
+    </div>
+    <button class="zbtn" id="zin">+</button>
+    <button class="zbtn" id="zout">−</button>
+    <button class="zbtn" id="zreset">⟲</button>
+  </div>
+</header>
+
+<a class="back" href="../index.html" title="返回宏观量化看板">
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  宏观量化看板
+</a>
+<div id="legend"></div>
+<div id="tip"></div>
+<div class="hint">滚轮缩放　拖拽平移　<b>悬停</b>看逻辑　<b>点击</b>锁定</div>
+
+<script>
+const HW_DATA = {
+ "categories": [
+  {
+   "id": "chip",
+   "name": "芯片与半导体",
+   "color": "#b45f6b",
+   "companies": [
+    {
+     "name": "中芯国际",
+     "sub": "晶圆代工",
+     "rel": 10,
+     "main": "中国大陆规模最大的晶圆代工厂，成熟制程产能全球领先",
+     "logic": "麒麟与昇腾芯片国产先进制程的主要代工承接方，是华为芯片自主可控的物理底座",
+     "hb": 0,
+     "also": [
+      "pkg"
+     ]
+    },
+    {
+     "name": "华虹公司",
+     "sub": "晶圆代工",
+     "rel": 8,
+     "main": "特色工艺晶圆代工，功率器件与嵌入式存储代工全球领先",
+     "logic": "承接华为电源管理、MCU、射频等成熟制程芯片的国产替代产能",
+     "hb": 0,
+     "also": [
+      "pkg"
+     ]
+    },
+    {
+     "name": "兆易创新",
+     "sub": "存储与MCU",
+     "rel": 7,
+     "main": "NOR Flash全球前三，同时布局DRAM与MCU",
+     "logic": "NOR Flash与MCU进入华为终端、基站与汽车电子，存储国产化主力",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "韦尔股份",
+     "sub": "CIS图像传感器",
+     "rel": 8,
+     "main": "全球第三大CMOS图像传感器厂商，车载CIS国内第一",
+     "logic": "华为旗舰机主摄CIS核心供应商，高端影像国产替代的直接受益者",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "思特威",
+     "sub": "CIS图像传感器",
+     "rel": 6,
+     "main": "安防与手机CIS厂商，全局快门技术领先",
+     "logic": "进入华为手机副摄与安防摄像头供应链，哈勃参股绑定",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "卓胜微",
+     "sub": "射频前端",
+     "rel": 8,
+     "main": "国内射频前端龙头，射频开关与LNA全球份额领先",
+     "logic": "华为手机与基站射频前端国产化核心，替代Skyworks与Qorvo",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "唯捷创芯",
+     "sub": "射频前端",
+     "rel": 5,
+     "main": "射频功率放大器模组厂商，5G PA国内领先",
+     "logic": "华为手机射频PA模组供应商，射频链路国产化重要一环",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "慧智微",
+     "sub": "射频前端",
+     "rel": 4,
+     "main": "可重构射频前端架构，主打高性价比5G方案",
+     "logic": "为华为及荣耀中低端机型提供射频前端替代方案",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "圣邦股份",
+     "sub": "模拟芯片",
+     "rel": 7,
+     "main": "国内模拟IC龙头，电源管理与信号链产品线最全",
+     "logic": "对标TI与ADI，进入华为终端、服务器与基站电源链路",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "思瑞浦",
+     "sub": "模拟芯片",
+     "rel": 6,
+     "main": "高性能模拟芯片，信号链产品国内领先",
+     "logic": "华为哈勃早期参股，通信基站与服务器模拟芯片核心供应商",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "纳芯微",
+     "sub": "车规模拟",
+     "rel": 5,
+     "main": "数字隔离器与传感器芯片，车规级模拟龙头",
+     "logic": "智能汽车与数字能源的隔离驱动、电流传感器芯片供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "杰华特",
+     "sub": "电源管理",
+     "rel": 5,
+     "main": "电源管理芯片，以虚拟IDM模式覆盖多领域",
+     "logic": "华为哈勃参股，服务器与通信设备电源管理芯片供应",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "美芯晟",
+     "sub": "电源管理",
+     "rel": 4,
+     "main": "无线充电与LED驱动芯片",
+     "logic": "华为哈勃参股，终端无线充电与电源方案配套",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "汇顶科技",
+     "sub": "指纹与触控",
+     "rel": 8,
+     "main": "屏下光学指纹全球龙头，触控与音频芯片多线布局",
+     "logic": "华为手机屏下指纹与触控IC主力供应商，单机价值量高",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "恒玄科技",
+     "sub": "智能音频SoC",
+     "rel": 7,
+     "main": "智能音频SoC龙头，TWS主控芯片全球领先",
+     "logic": "华为FreeBuds系列TWS耳机主控芯片核心供应商",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "芯海科技",
+     "sub": "MCU与ADC",
+     "rel": 6,
+     "main": "高精度ADC与MCU，压力触控方案领先",
+     "logic": "鸿蒙生态MCU合作方，华为手机与PC的ADC、压力触控芯片",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "紫光国微",
+     "sub": "特种与安全芯片",
+     "rel": 6,
+     "main": "特种集成电路与智能安全芯片龙头",
+     "logic": "SIM卡、金融IC与特种芯片供应华为通信与终端设备",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "国科微",
+     "sub": "存储主控",
+     "rel": 5,
+     "main": "固态存储主控与视频编码芯片",
+     "logic": "SSD主控与机顶盒、安防编码芯片进入华为生态",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "江波龙",
+     "sub": "存储模组",
+     "rel": 7,
+     "main": "存储模组与自有品牌FORESEE，嵌入式存储领先",
+     "logic": "华为手机与服务器嵌入式存储、SSD模组供应商",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "佰维存储",
+     "sub": "存储模组",
+     "rel": 7,
+     "main": "存储器研发封测一体化，嵌入式存储与工控存储",
+     "logic": "华为终端与服务器存储模组封测与供应，先进封装协同",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "澜起科技",
+     "sub": "内存接口芯片",
+     "rel": 6,
+     "main": "DDR内存接口芯片全球前二，PCIe Retimer布局领先",
+     "logic": "服务器内存接口与高速互连芯片，昇腾服务器内存配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "东芯股份",
+     "sub": "中小容量存储",
+     "rel": 5,
+     "main": "SLC NAND与NOR Flash中小容量存储设计",
+     "logic": "华为哈勃参股，网通与安防领域存储芯片替代",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "聚辰股份",
+     "sub": "EEPROM",
+     "rel": 4,
+     "main": "EEPROM全球前三，摄像头模组EEPROM领先",
+     "logic": "手机摄像头模组EEPROM供应，与华为影像链配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "普冉股份",
+     "sub": "NOR Flash",
+     "rel": 4,
+     "main": "NOR Flash与EEPROM，低功耗方案见长",
+     "logic": "华为终端与穿戴设备的NOR Flash国产替代",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "裕太微",
+     "sub": "以太网PHY",
+     "rel": 5,
+     "main": "车载与工业以太网PHY芯片国产先行者",
+     "logic": "华为哈勃参股，车载以太网与交换机PHY替代博通与美满",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "创耀科技",
+     "sub": "星闪与载波芯片",
+     "rel": 6,
+     "main": "电力线载波通信芯片与星闪芯片",
+     "logic": "星闪短距无线芯片核心合作方，鸿蒙生态连接层芯片供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "力芯微",
+     "sub": "电源管理IC",
+     "rel": 6,
+     "main": "手机电源管理芯片，LDO与充电管理见长",
+     "logic": "华为与荣耀手机PMIC长期供应商，单机颗数多",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "南芯科技",
+     "sub": "充电管理",
+     "rel": 6,
+     "main": "电荷泵快充与充电管理芯片国内领先",
+     "logic": "华为超级快充协议与电荷泵核心供应商",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "艾为电子",
+     "sub": "模拟IC",
+     "rel": 5,
+     "main": "音频功放、触觉反馈与电源管理芯片",
+     "logic": "华为手机音频功放与马达驱动芯片供应商",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "芯原股份",
+     "sub": "芯片设计服务",
+     "rel": 5,
+     "main": "一站式芯片定制与半导体IP授权",
+     "logic": "为华为自研芯片提供IP与定制设计服务，Chiplet方案协同",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "概伦电子",
+     "sub": "EDA",
+     "rel": 5,
+     "main": "器件建模与电路仿真EDA，制造端EDA领先",
+     "logic": "国产EDA替代核心，配合华为芯片设计与工艺协同优化",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "华大九天",
+     "sub": "EDA",
+     "rel": 6,
+     "main": "国产全流程EDA龙头，模拟与平板显示EDA领先",
+     "logic": "国产EDA龙头，是华为芯片设计工具国产化的重要备份选择",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "广立微",
+     "sub": "EDA与良率",
+     "rel": 4,
+     "main": "成品率提升EDA与晶圆级电性测试设备",
+     "logic": "先进制程良率爬坡工具，配合国产产线导入",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "士兰微",
+     "sub": "功率半导体",
+     "rel": 5,
+     "main": "IDM模式功率半导体，IGBT与MOSFET国内领先",
+     "logic": "数字能源逆变器与车载电驱的功率器件供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "斯达半导",
+     "sub": "功率半导体",
+     "rel": 4,
+     "main": "IGBT模块国内龙头，车规级市占领先",
+     "logic": "新能源汽车电驱与光伏逆变功率模块供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "扬杰科技",
+     "sub": "功率半导体",
+     "rel": 4,
+     "main": "二极管、MOSFET与IGBT全产品线",
+     "logic": "电源与充电桩功率器件配套华为数字能源生态",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "新洁能",
+     "sub": "功率半导体",
+     "rel": 4,
+     "main": "MOSFET与IGBT设计，中低压产品线齐全",
+     "logic": "服务器电源与充电模块功率器件供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "三安光电",
+     "sub": "化合物半导体",
+     "rel": 5,
+     "main": "LED与化合物半导体龙头，碳化硅全产业链布局",
+     "logic": "碳化硅衬底外延用于车规功率与射频，华为链上游材料",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "天岳先进",
+     "sub": "碳化硅衬底",
+     "rel": 6,
+     "main": "半绝缘与导电型碳化硅衬底国内领先",
+     "logic": "华为哈勃参股，车规主驱与光伏逆变用SiC衬底供应",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "闻泰科技",
+     "sub": "功率与ODM",
+     "rel": 6,
+     "main": "安世半导体车规功率器件+手机ODM双主业",
+     "logic": "手机ODM承接华为订单，车规功率器件进入华为汽车链",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "源杰科技",
+     "sub": "光芯片",
+     "rel": 6,
+     "main": "DFB与EML光芯片国产龙头，25G以上高速率突破",
+     "logic": "光模块上游光芯片国产化核心，配套华为光通信",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "仕佳光子",
+     "sub": "光芯片与器件",
+     "rel": 5,
+     "main": "PLC分路器与AWG芯片，光通信无源器件",
+     "logic": "光模块与光传输设备上游芯片器件供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "长光华芯",
+     "sub": "激光芯片",
+     "rel": 4,
+     "main": "高功率半导体激光芯片国产领先",
+     "logic": "激光加工与光通信泵浦源芯片，装备链上游",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "pkg",
+   "name": "先进封装与材料",
+   "color": "#b4795f",
+   "companies": [
+    {
+     "name": "长电科技",
+     "sub": "封装测试",
+     "rel": 9,
+     "main": "全球第三大封测厂，SiP与先进封装能力国内最强",
+     "logic": "昇腾与麒麟高端芯片的先进封装承接方，2.5D/3D与Chiplet主力",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "通富微电",
+     "sub": "封装测试",
+     "rel": 7,
+     "main": "全球第四大封测厂，与大客户深度绑定的CPU/GPU封测",
+     "logic": "承接华为高性能计算芯片封装，倒装与2.5D产能扩张",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "华天科技",
+     "sub": "封装测试",
+     "rel": 7,
+     "main": "国内第三大封测厂，扇出型与TSV封装布局",
+     "logic": "华为芯片封测配套，先进封装产能持续投入",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "甬矽电子",
+     "sub": "封装测试",
+     "rel": 6,
+     "main": "中高端封装新锐，SiP与倒装封装占比高",
+     "logic": "射频与电源管理芯片封装，进入华为供应链",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盛合晶微",
+     "sub": "2.5D/3D封装",
+     "rel": 8,
+     "main": "国内最领先的2.5D/3D晶圆级封装平台",
+     "logic": "对标台积电CoWoS，是昇腾算力芯片先进封装的关键国产方案",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "晶方科技",
+     "sub": "晶圆级封装",
+     "rel": 5,
+     "main": "WLCSP晶圆级封装全球领先，CIS封装专精",
+     "logic": "手机摄像头CIS晶圆级封装，华为影像链配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "深科技",
+     "sub": "存储封测",
+     "rel": 5,
+     "main": "存储芯片封装测试与计量系统",
+     "logic": "内存与SSD封测，华为存储产品配套",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "太极实业",
+     "sub": "封测与工程",
+     "rel": 4,
+     "main": "半导体封测（海太）与洁净厂房工程总包",
+     "logic": "存储封测产能与晶圆厂洁净室工程，产线建设受益",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "伟测科技",
+     "sub": "测试服务",
+     "rel": 4,
+     "main": "第三方集成电路测试服务，高端测试产能领先",
+     "logic": "芯片测试外包承接，配合国产芯片量产",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "华海诚科",
+     "sub": "封装材料",
+     "rel": 6,
+     "main": "环氧塑封料与电子胶黏剂，先进封装材料国产化",
+     "logic": "华为哈勃参股，先进封装用塑封料与底填材料供应",
+     "hb": 1,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "鼎龙股份",
+     "sub": "CMP与封装材料",
+     "rel": 6,
+     "main": "CMP抛光垫国产独家，PSPI与清洗液布局",
+     "logic": "先进封装用PSPI与CMP材料，国产替代核心受益",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "安集科技",
+     "sub": "CMP抛光液",
+     "rel": 6,
+     "main": "CMP抛光液国产龙头，功能湿电子化学品",
+     "logic": "晶圆制造与先进封装抛光液，国产产线必用耗材",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "雅克科技",
+     "sub": "前驱体与特气",
+     "rel": 5,
+     "main": "半导体前驱体材料全球领先，电子特气与光刻胶配套",
+     "logic": "薄膜沉积前驱体，先进制程与存储产线关键材料",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "江丰电子",
+     "sub": "溅射靶材",
+     "rel": 5,
+     "main": "超高纯金属溅射靶材国内龙头",
+     "logic": "晶圆制造与封装用靶材，国产产线核心耗材",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "沪硅产业",
+     "sub": "大硅片",
+     "rel": 6,
+     "main": "12英寸大硅片国内龙头，SOI硅片独家",
+     "logic": "晶圆制造上游硅片，国产先进制程产能的原材料底座",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "立昂微",
+     "sub": "硅片与功率",
+     "rel": 4,
+     "main": "硅抛光片、外延片与功率器件一体化",
+     "logic": "硅片与功率器件双线供应，覆盖制造与电源环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "神工股份",
+     "sub": "硅材料",
+     "rel": 3,
+     "main": "大直径单晶硅材料与硅零部件",
+     "logic": "刻蚀用硅电极材料，设备与制造环节耗材",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "南大光电",
+     "sub": "光刻胶与特气",
+     "rel": 5,
+     "main": "ArF光刻胶国产突破，MO源与特气领先",
+     "logic": "先进制程光刻胶与特气，国产化关键卡点材料",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "彤程新材",
+     "sub": "光刻胶",
+     "rel": 4,
+     "main": "半导体光刻胶与橡胶助剂双主业",
+     "logic": "KrF/ArF光刻胶国产供应，配合国产产线",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "上海新阳",
+     "sub": "电镀液与光刻胶",
+     "rel": 4,
+     "main": "电镀液与清洗液，先进封装用材料",
+     "logic": "铜互连电镀液与封装材料，先进封装工艺配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "晶瑞电材",
+     "sub": "湿电子化学品",
+     "rel": 4,
+     "main": "超净高纯试剂与光刻胶",
+     "logic": "晶圆制造湿电子化学品，国产产线基础耗材",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "强力新材",
+     "sub": "光刻胶原料",
+     "rel": 4,
+     "main": "光刻胶专用光引发剂全球领先",
+     "logic": "光刻胶上游原料，国产光刻胶产业链起点",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "石英股份",
+     "sub": "石英材料",
+     "rel": 4,
+     "main": "高纯石英砂与石英坩埚，半导体石英件",
+     "logic": "晶圆制造扩散与刻蚀用石英件，高纯石英砂卡点",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "菲利华",
+     "sub": "石英玻璃",
+     "rel": 4,
+     "main": "石英玻璃纤维与半导体石英材料",
+     "logic": "半导体石英舟与扩散管，制造环节关键耗材",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "富创精密",
+     "sub": "设备零部件",
+     "rel": 5,
+     "main": "半导体设备精密零部件，腔体与模组制造",
+     "logic": "国产设备厂核心零部件供应，设备国产化配套",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "正帆科技",
+     "sub": "工艺介质系统",
+     "rel": 4,
+     "main": "高纯工艺介质供应系统与电子特气",
+     "logic": "晶圆厂气体与化学品输送系统，产线建设必配",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "至纯科技",
+     "sub": "清洗设备",
+     "rel": 4,
+     "main": "湿法清洗设备与高纯工艺系统",
+     "logic": "晶圆制造清洗环节设备，国产替代配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "北方华创",
+     "sub": "半导体设备",
+     "rel": 7,
+     "main": "国产半导体设备平台型龙头，刻蚀薄膜清洗全覆盖",
+     "logic": "国产产线扩产的主力设备供应商，华为芯片产能建设受益",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "中微公司",
+     "sub": "刻蚀设备",
+     "rel": 7,
+     "main": "介质刻蚀设备国内领先，5nm以下验证通过",
+     "logic": "介质刻蚀设备国内领先，国产先进制程产线关键设备",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "拓荆科技",
+     "sub": "薄膜沉积设备",
+     "rel": 7,
+     "main": "PECVD、ALD与键合设备国产龙头",
+     "logic": "先进封装与先进制程薄膜沉积，混合键合设备关键",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "华海清科",
+     "sub": "CMP设备",
+     "rel": 6,
+     "main": "CMP抛光设备国产独家，减薄设备领先",
+     "logic": "晶圆制造与先进封装CMP，国产替代唯一选择",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "芯源微",
+     "sub": "涂胶显影设备",
+     "rel": 5,
+     "main": "涂胶显影机与物理清洗机国产突破",
+     "logic": "光刻工序配套设备，先进封装涂胶设备供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盛美上海",
+     "sub": "清洗设备",
+     "rel": 5,
+     "main": "单片清洗设备与电镀设备，技术差异化",
+     "logic": "晶圆制造清洗与先进封装电镀设备供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "精测电子",
+     "sub": "量检测设备",
+     "rel": 5,
+     "main": "显示与半导体量测检测设备平台",
+     "logic": "晶圆与封装量检测，国产检测设备替代",
+     "hb": 0,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "中科飞测",
+     "sub": "量检测设备",
+     "rel": 5,
+     "main": "无图形与图形晶圆缺陷检测设备国产领先",
+     "logic": "华为哈勃参股，先进制程缺陷检测设备国产替代",
+     "hb": 1,
+     "also": [
+      "chip"
+     ]
+    },
+    {
+     "name": "长川科技",
+     "sub": "测试设备",
+     "rel": 4,
+     "main": "测试机与分选机，SoC测试突破",
+     "logic": "芯片测试设备国产化，配合封测产能扩张",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "华峰测控",
+     "sub": "测试设备",
+     "rel": 4,
+     "main": "模拟与混合信号测试机国内龙头",
+     "logic": "模拟芯片测试设备，封测厂扩产受益",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "大族激光",
+     "sub": "激光加工设备",
+     "rel": 5,
+     "main": "激光打标、切割与焊接设备平台型龙头",
+     "logic": "消费电子与半导体封装激光加工设备，华为产线配套",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "pcb",
+   "name": "PCB与载板",
+   "color": "#b4955f",
+   "companies": [
+    {
+     "name": "深南电路",
+     "sub": "PCB与封装基板",
+     "rel": 9,
+     "main": "通信板与封装基板双龙头，ABF载板国内领先",
+     "logic": "华为核心PCB供应商，通信板、服务器板与FCBGA载板主供",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "沪电股份",
+     "sub": "高多层PCB",
+     "rel": 8,
+     "main": "高多层与高频高速PCB，AI服务器板领先",
+     "logic": "昇腾AI加速卡与服务器主板核心供应商，单板价值量高",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "兴森科技",
+     "sub": "PCB与IC载板",
+     "rel": 7,
+     "main": "样板快件龙头，FCBGA与FCCSP载板国产突破",
+     "logic": "昇腾芯片封装载板国产化关键，IC载板产能爬坡",
+     "hb": 0,
+     "also": [
+      "pkg"
+     ]
+    },
+    {
+     "name": "生益科技",
+     "sub": "覆铜板",
+     "rel": 7,
+     "main": "覆铜板全球第二，高频高速材料国内领先",
+     "logic": "高频高速CCL基材，服务器与通信板的上游卡点",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "生益电子",
+     "sub": "PCB",
+     "rel": 5,
+     "main": "通信与服务器PCB，高多层板专精",
+     "logic": "通信设备与服务器PCB供应，受益算力扩容",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "华正新材",
+     "sub": "覆铜板与热管理",
+     "rel": 5,
+     "main": "覆铜板与热管理材料，高频材料布局",
+     "logic": "高频CCL与散热材料，服务器与基站配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "南亚新材",
+     "sub": "覆铜板",
+     "rel": 5,
+     "main": "覆铜板厂商，高速材料进入服务器体系",
+     "logic": "高速覆铜板国产替代，AI服务器板材供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "鹏鼎控股",
+     "sub": "FPC软板",
+     "rel": 6,
+     "main": "全球最大FPC厂商，消费电子软板龙头",
+     "logic": "华为手机FPC主供，折叠屏与多摄模组软板",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "东山精密",
+     "sub": "FPC与精密制造",
+     "rel": 6,
+     "main": "FPC全球前三，同时布局精密结构件与LED",
+     "logic": "华为手机软板、基站滤波器与结构件多线供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "胜宏科技",
+     "sub": "HDI与高多层",
+     "rel": 5,
+     "main": "HDI与高多层PCB，AI服务器加速卡板布局",
+     "logic": "AI服务器HDI与加速卡PCB，算力硬件配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "景旺电子",
+     "sub": "PCB",
+     "rel": 4,
+     "main": "刚性板、柔性板与金属基板全品类",
+     "logic": "通信与汽车PCB供应，多品类覆盖",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "崇达技术",
+     "sub": "PCB",
+     "rel": 4,
+     "main": "小批量PCB与高多层板，通信与工控为主",
+     "logic": "通信设备PCB供应，华为基站配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "方正科技",
+     "sub": "PCB",
+     "rel": 4,
+     "main": "PCB与宽带网络设备",
+     "logic": "通信板与网络终端，华为生态配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "超声电子",
+     "sub": "PCB与覆铜板",
+     "rel": 4,
+     "main": "PCB、覆铜板与液晶显示一体化",
+     "logic": "通信与汽车PCB，覆铜板自供",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "中京电子",
+     "sub": "PCB",
+     "rel": 3,
+     "main": "刚性板与柔性板，消费电子为主",
+     "logic": "消费电子与汽车PCB，华为终端配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "沃尔核材",
+     "sub": "高速铜连接",
+     "rel": 6,
+     "main": "热缩材料与高速通信线缆，铜连接布局",
+     "logic": "昇腾超节点高速铜缆与线束核心供应，铜互连方案受益",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "意华股份",
+     "sub": "连接器",
+     "rel": 6,
+     "main": "通信连接器与光模块结构件，光伏支架",
+     "logic": "高速连接器与光模块壳体，昇腾服务器与光模块配套",
+     "hb": 0,
+     "also": [
+      "optical"
+     ]
+    },
+    {
+     "name": "华丰科技",
+     "sub": "高速连接器",
+     "rel": 7,
+     "main": "高速背板连接器国产龙头，军工起家",
+     "logic": "昇腾服务器高速背板连接器主供，超节点互连关键",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "创益通",
+     "sub": "连接器",
+     "rel": 4,
+     "main": "精密连接器与线束，消费电子为主",
+     "logic": "服务器与终端连接器，华为链配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "鼎通科技",
+     "sub": "连接器",
+     "rel": 4,
+     "main": "通信与汽车连接器精密组件",
+     "logic": "通信连接器结构件，服务器互连配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "电连技术",
+     "sub": "射频连接器",
+     "rel": 6,
+     "main": "射频连接器与BTB连接器国内领先",
+     "logic": "华为手机射频连接器与板对板连接器主供",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "中航光电",
+     "sub": "连接器",
+     "rel": 6,
+     "main": "军工与民用连接器龙头，高压与高速双线",
+     "logic": "通信设备与新能源汽车高压连接器供应",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "立讯精密",
+     "sub": "连接器与组装",
+     "rel": 7,
+     "main": "连接器起家，消费电子组装与汽车线束全球布局",
+     "logic": "华为手机连接器与汽车线束供应，组装业务以其他大客户为主",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "航天电器",
+     "sub": "连接器与继电器",
+     "rel": 5,
+     "main": "军工连接器与微特电机，可靠性领先",
+     "logic": "通信与汽车高可靠连接器，基站与车载配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "瑞可达",
+     "sub": "连接器",
+     "rel": 4,
+     "main": "新能源汽车连接器与换电连接系统",
+     "logic": "车载高压连接器，华为智选车型配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "兆龙互连",
+     "sub": "数据电缆",
+     "rel": 4,
+     "main": "数据电缆与高速线缆组件",
+     "logic": "数据中心高速铜缆，算力互连配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "金信诺",
+     "sub": "线缆与连接",
+     "rel": 4,
+     "main": "射频线缆与高速组件，PCB布局",
+     "logic": "基站射频线缆与服务器高速线，通信链配套",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "comp",
+   "name": "算力整机与服务器",
+   "color": "#b4b45f",
+   "companies": [
+    {
+     "name": "拓维信息",
+     "sub": "昇腾整机与软件",
+     "rel": 10,
+     "main": "鲲鹏昇腾整机与教育信息化软件，湘江鲲鹏主体",
+     "logic": "昇腾AI服务器最核心整机伙伴，同时是鸿蒙与盘古生态软件服务商",
+     "hb": 0,
+     "also": [
+      "harmony"
+     ]
+    },
+    {
+     "name": "神州数码",
+     "sub": "整机与分销",
+     "rel": 9,
+     "main": "IT分销龙头，神州鲲泰服务器自有品牌",
+     "logic": "华为生态最大分销与整机伙伴，鲲鹏昇腾服务器规模化出货",
+     "hb": 0,
+     "also": [
+      "harmony"
+     ]
+    },
+    {
+     "name": "高新发展",
+     "sub": "昇腾整机",
+     "rel": 9,
+     "main": "建筑工程转型，控股华鲲振宇切入算力",
+     "logic": "华鲲振宇是昇腾整机出货龙头，算力硬件最直接受益标的",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "四川长虹",
+     "sub": "昇腾整机参股",
+     "rel": 7,
+     "main": "家电与电子制造，参股华鲲振宇",
+     "logic": "通过华鲲振宇深度参与昇腾整机，算力业务弹性来源",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "同方股份",
+     "sub": "昇腾与鲲鹏整机",
+     "rel": 7,
+     "main": "计算机整机与知识网，信创PC与服务器",
+     "logic": "昇腾与鲲鹏整机生产资质，信创与算力双线供货",
+     "hb": 0,
+     "also": [
+      "harmony"
+     ]
+    },
+    {
+     "name": "软通动力",
+     "sub": "软件与整机",
+     "rel": 10,
+     "main": "IT服务龙头，收购同方计算机切入硬件",
+     "logic": "华为最大软件服务商之一，鸿蒙共建与昇腾鲲鹏整机双线",
+     "hb": 0,
+     "also": [
+      "harmony"
+     ]
+    },
+    {
+     "name": "工业富联",
+     "sub": "服务器代工",
+     "rel": 6,
+     "main": "全球AI服务器代工龙头，云计算设备制造",
+     "logic": "全球AI服务器代工龙头，与华为整机环节形成同业参照",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "华勤技术",
+     "sub": "ODM",
+     "rel": 7,
+     "main": "全球最大手机ODM，笔电与服务器扩张",
+     "logic": "华为手机、平板与服务器ODM主力，整机制造核心",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "光弘科技",
+     "sub": "EMS代工",
+     "rel": 7,
+     "main": "消费电子EMS，手机与汽车电子代工",
+     "logic": "华为手机、平板与汽车电子代工，产能深度绑定",
+     "hb": 0,
+     "also": [
+      "phone",
+      "auto"
+     ]
+    },
+    {
+     "name": "共进股份",
+     "sub": "网络设备ODM",
+     "rel": 5,
+     "main": "通信终端与网络设备ODM，交换机代工",
+     "logic": "企业级交换机与路由器代工，华为生态配套",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "菲菱科思",
+     "sub": "交换机ODM",
+     "rel": 5,
+     "main": "企业级交换机ODM，数据中心交换机布局",
+     "logic": "华为交换机代工与白牌配套，网络设备链供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "环旭电子",
+     "sub": "SiP模组",
+     "rel": 4,
+     "main": "SiP系统级封装模组全球领先",
+     "logic": "手机与穿戴SiP模组，终端集成环节配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "智微智能",
+     "sub": "边缘计算整机",
+     "rel": 4,
+     "main": "边缘计算与商用终端整机",
+     "logic": "边缘AI与鸿蒙终端整机，生态硬件配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "亿道信息",
+     "sub": "三防与PC",
+     "rel": 4,
+     "main": "三防终端与加固计算机，鸿蒙PC布局",
+     "logic": "鸿蒙生态终端与行业整机，信创替代",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "神州信息",
+     "sub": "金融IT与集成",
+     "rel": 5,
+     "main": "金融科技与系统集成，分布式核心系统",
+     "logic": "华为金融云与昇腾适配，银行信创集成商",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "荣联科技",
+     "sub": "IT服务与集成",
+     "rel": 6,
+     "main": "生物信息与IT服务，算力集成",
+     "logic": "昇腾与鲲鹏算力集成服务，智算中心建设",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "紫光股份",
+     "sub": "服务器与网络",
+     "rel": 4,
+     "main": "新华三服务器与交换机，ICT设备龙头",
+     "logic": "服务器与交换机同赛道竞争，部分网络部件存在交集",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "浪潮信息",
+     "sub": "服务器",
+     "rel": 3,
+     "main": "全球AI服务器出货领先，整机龙头",
+     "logic": "服务器整机同赛道竞争，与华为存在部分部件交集",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "中国长城",
+     "sub": "信创整机",
+     "rel": 4,
+     "main": "信创PC与服务器，飞腾生态主力",
+     "logic": "信创整机与电源，鲲鹏生态部分适配",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "optical",
+   "name": "光模块与光通信",
+   "color": "#8fb45f",
+   "companies": [
+    {
+     "name": "光迅科技",
+     "sub": "光模块与光芯片",
+     "rel": 8,
+     "main": "国内唯一光芯片到光模块垂直整合厂商",
+     "logic": "华为光通信核心供应商，光模块与光器件国产化主力",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "中际旭创",
+     "sub": "光模块",
+     "rel": 8,
+     "main": "全球光模块出货第一，800G领先",
+     "logic": "高速光模块全球龙头，海外云厂商为主；与华为算力集群光互连同环节受益",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "新易盛",
+     "sub": "光模块",
+     "rel": 7,
+     "main": "高速光模块，海外大客户占比高",
+     "logic": "高速光模块供应商，主要客户为海外云厂商，算力光互连同环节",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "华工科技",
+     "sub": "光模块与激光",
+     "rel": 7,
+     "main": "光模块、激光装备与传感器多线布局",
+     "logic": "光模块与激光加工装备，通信与制造双线供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "天孚通信",
+     "sub": "光器件",
+     "rel": 6,
+     "main": "光模块上游无源器件与封装代工龙头",
+     "logic": "光引擎与无源器件，为光模块厂商配套，产业链上游卡位",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "博创科技",
+     "sub": "光模块与器件",
+     "rel": 5,
+     "main": "光模块与光无源器件，硅光布局",
+     "logic": "光模块与器件供应，硅光方案协同",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "太辰光",
+     "sub": "光器件",
+     "rel": 4,
+     "main": "光纤连接器与光无源器件，海外占比高",
+     "logic": "光互连无源器件，数据中心布线配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "德科立",
+     "sub": "光模块与子系统",
+     "rel": 4,
+     "main": "光收发模块与光传输子系统",
+     "logic": "光传输设备与模块，通信网络配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "联特科技",
+     "sub": "光模块",
+     "rel": 3,
+     "main": "中高速光模块，海外市场为主",
+     "logic": "光模块产能配套，算力互连弹性",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "长飞光纤",
+     "sub": "光纤光缆",
+     "rel": 5,
+     "main": "光纤预制棒与光缆全球领先",
+     "logic": "光纤光缆与特种光纤，通信网络物理层供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "亨通光电",
+     "sub": "光纤与海缆",
+     "rel": 5,
+     "main": "光纤光缆与海洋通信，硅光模块布局",
+     "logic": "光纤光缆与硅光模块，通信与算力双线",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "中天科技",
+     "sub": "光纤与海缆",
+     "rel": 4,
+     "main": "光纤光缆、海缆与电力传输",
+     "logic": "光纤与电力电缆，通信与能源基建配套",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "烽火通信",
+     "sub": "光传输设备",
+     "rel": 5,
+     "main": "光传输与光接入设备，光通信系统商",
+     "logic": "光传输设备同赛道，光纤光缆供应协同",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "腾景科技",
+     "sub": "光学元件",
+     "rel": 4,
+     "main": "精密光学元件与光纤器件",
+     "logic": "光模块与激光器光学元件，上游配套",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "福晶科技",
+     "sub": "光学晶体",
+     "rel": 4,
+     "main": "非线性光学晶体与精密光学元件全球领先",
+     "logic": "激光与光通信晶体元件，光源环节上游",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "thermal",
+   "name": "散热与精密结构件",
+   "color": "#5fb470",
+   "companies": [
+    {
+     "name": "英维克",
+     "sub": "液冷与温控",
+     "rel": 9,
+     "main": "数据中心与储能温控龙头，液冷全链条布局",
+     "logic": "华为数据中心液冷与机柜温控核心供应商，超节点散热主供",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "申菱环境",
+     "sub": "数据中心温控",
+     "rel": 7,
+     "main": "专业温控设备，数据中心与工业空调",
+     "logic": "华为数据中心空调与液冷系统供应，算力基建配套",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "高澜股份",
+     "sub": "液冷",
+     "rel": 6,
+     "main": "纯水冷却设备，数据中心与电力电子液冷",
+     "logic": "服务器液冷板与CDU，昇腾算力散热配套",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "川润股份",
+     "sub": "液冷与流体",
+     "rel": 6,
+     "main": "润滑液压与液冷系统，储能温控布局",
+     "logic": "液冷板与流体连接件，数据中心散热供应",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "同飞股份",
+     "sub": "液冷与温控",
+     "rel": 5,
+     "main": "液体恒温设备，数控与数据中心液冷",
+     "logic": "液冷温控设备，算力与制造双场景",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "飞荣达",
+     "sub": "散热与屏蔽",
+     "rel": 7,
+     "main": "导热材料、电磁屏蔽与散热模组",
+     "logic": "华为手机与基站导热材料、屏蔽件核心供应商",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "中石科技",
+     "sub": "导热材料",
+     "rel": 6,
+     "main": "石墨导热膜与导热界面材料",
+     "logic": "华为手机石墨散热膜主供，高功耗机型受益",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "思泉新材",
+     "sub": "导热材料",
+     "rel": 4,
+     "main": "导热石墨膜与热管理材料",
+     "logic": "消费电子导热材料，终端散热配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "领益智造",
+     "sub": "精密结构件",
+     "rel": 7,
+     "main": "精密功能件与结构件全球龙头，组装延伸",
+     "logic": "华为手机结构件、散热件与组装业务核心供应商",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "蓝思科技",
+     "sub": "玻璃与结构件",
+     "rel": 8,
+     "main": "消费电子玻璃盖板龙头，金属中框延伸",
+     "logic": "华为旗舰机玻璃盖板与金属中框主供，单机价值量高",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "长信科技",
+     "sub": "触控显示模组",
+     "rel": 6,
+     "main": "触控显示模组与车载屏，减薄技术领先",
+     "logic": "华为手机与车载触控显示模组供应",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "科森科技",
+     "sub": "精密结构件",
+     "rel": 6,
+     "main": "精密金属结构件，折叠铰链布局",
+     "logic": "华为手机中框与折叠屏铰链结构件供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "东睦股份",
+     "sub": "MIM与粉末冶金",
+     "rel": 6,
+     "main": "粉末冶金与MIM龙头，折叠铰链核心件",
+     "logic": "折叠屏铰链MIM零件主供，华为折叠机放量受益",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "精研科技",
+     "sub": "MIM",
+     "rel": 6,
+     "main": "MIM精密件龙头，折叠铰链与散热件",
+     "logic": "折叠铰链与摄像头结构件，华为折叠机核心供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "宜安科技",
+     "sub": "液态金属",
+     "rel": 5,
+     "main": "液态金属与镁铝合金精密成型",
+     "logic": "折叠屏铰链液态金属件，华为折叠机独家方案",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "统联精密",
+     "sub": "MIM",
+     "rel": 4,
+     "main": "MIM精密结构件，消费电子为主",
+     "logic": "消费电子MIM件，折叠与穿戴结构件配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "捷荣技术",
+     "sub": "精密结构件",
+     "rel": 6,
+     "main": "手机精密结构件与模具",
+     "logic": "华为手机外壳与结构件长期供应商",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "兆威机电",
+     "sub": "微型传动",
+     "rel": 5,
+     "main": "微型驱动系统与精密齿轮，灵巧手布局",
+     "logic": "摄像头升降模组与机器人灵巧手，终端与机器人双线",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    },
+    {
+     "name": "恒铭达",
+     "sub": "模切与功能件",
+     "rel": 5,
+     "main": "精密模切件与散热功能件",
+     "logic": "华为手机模切与散热件供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "安洁科技",
+     "sub": "功能件",
+     "rel": 5,
+     "main": "绝缘、屏蔽与散热功能件",
+     "logic": "华为手机与笔电功能件配套",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "福蓉科技",
+     "sub": "铝制结构件",
+     "rel": 5,
+     "main": "铝制精密结构件，手机与笔电中框",
+     "logic": "华为手机与笔电铝材结构件供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "银邦股份",
+     "sub": "铝复合材料",
+     "rel": 5,
+     "main": "铝基复合材料与钎焊材料",
+     "logic": "手机中框与散热用铝材，终端结构配套",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "万顺新材",
+     "sub": "功能膜与铝箔",
+     "rel": 4,
+     "main": "功能性薄膜与铝箔，导电膜布局",
+     "logic": "手机功能膜与散热材料配套",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "智动力",
+     "sub": "结构件与功能件",
+     "rel": 4,
+     "main": "消费电子结构件与散热件",
+     "logic": "手机结构件与散热，终端配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "歌尔股份",
+     "sub": "声学与整机",
+     "rel": 7,
+     "main": "声学器件与VR/AR整机代工全球领先",
+     "logic": "华为TWS耳机与智能穿戴整机代工，声学器件供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "瑞声科技",
+     "sub": "声学与光学",
+     "rel": 6,
+     "main": "声学器件全球领先，光学镜头布局",
+     "logic": "华为手机扬声器与光学镜头供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "共达电声",
+     "sub": "麦克风",
+     "rel": 4,
+     "main": "微型麦克风与声学器件",
+     "logic": "华为终端麦克风与声学器件供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "佳禾智能",
+     "sub": "耳机ODM",
+     "rel": 5,
+     "main": "耳机ODM与智能穿戴代工",
+     "logic": "华为耳机与穿戴产品代工",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "国光电器",
+     "sub": "声学",
+     "rel": 4,
+     "main": "扬声器与音响系统，AI音箱代工",
+     "logic": "智能音箱与声学模组，终端生态配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "奋达科技",
+     "sub": "声学与结构件",
+     "rel": 4,
+     "main": "音响、健康电器与结构件",
+     "logic": "智能音箱与可穿戴代工，终端配套",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "harmony",
+   "name": "鸿蒙与基础软件",
+   "color": "#5fb4a3",
+   "companies": [
+    {
+     "name": "润和软件",
+     "sub": "鸿蒙与欧拉",
+     "rel": 10,
+     "main": "金融IT起家，OpenHarmony与openEuler主力共建方",
+     "logic": "鸿蒙生态最核心共建者，代码贡献与行业鸿蒙发行版双领先",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "常山北明",
+     "sub": "鸿蒙与集成",
+     "rel": 9,
+     "main": "软件与纺织双主业，华为系统集成核心伙伴",
+     "logic": "华为最大系统集成商之一，鸿蒙商业落地与鲲鹏昇腾集成",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "诚迈科技",
+     "sub": "操作系统与鸿蒙",
+     "rel": 8,
+     "main": "软件外包起家，统信软件与鸿蒙开发",
+     "logic": "鸿蒙应用开发与统信OS，华为软件服务长期供应商",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "九联科技",
+     "sub": "鸿蒙终端",
+     "rel": 8,
+     "main": "机顶盒与光模块，鸿蒙生态硬件伙伴",
+     "logic": "鸿蒙生态终端与模组，开源鸿蒙硬件方案供应商",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "中软国际",
+     "sub": "IT服务",
+     "rel": 8,
+     "main": "中国最大IT服务商，华为最大外包伙伴",
+     "logic": "华为软件服务体量最大伙伴，鸿蒙与云业务共建",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "中国软件",
+     "sub": "操作系统",
+     "rel": 5,
+     "main": "麒麟软件OS，信创操作系统龙头",
+     "logic": "麒麟OS与鲲鹏昇腾服务器适配，信创底座",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "麒麟信安",
+     "sub": "操作系统",
+     "rel": 4,
+     "main": "国产操作系统与信息安全",
+     "logic": "电力与国防OS，鲲鹏生态适配",
+     "hb": 0,
+     "also": [
+      "comp"
+     ]
+    },
+    {
+     "name": "海量数据",
+     "sub": "数据库",
+     "rel": 6,
+     "main": "基于openGauss的数据库产品与迁移服务",
+     "logic": "openGauss生态核心厂商，华为数据库国产化承接",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "创意信息",
+     "sub": "数据库与大数据",
+     "rel": 6,
+     "main": "大数据与数据库，昇腾生态适配",
+     "logic": "昇腾与鲲鹏生态软件，openGauss数据库布局",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "东方国信",
+     "sub": "大数据",
+     "rel": 5,
+     "main": "工业互联网与大数据平台",
+     "logic": "昇腾AI适配与工业互联网，算力应用层",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "超图软件",
+     "sub": "GIS",
+     "rel": 5,
+     "main": "国产GIS平台龙头，三维GIS领先",
+     "logic": "华为云与鸿蒙GIS底座，政企数字化配套",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "万兴科技",
+     "sub": "创意软件",
+     "rel": 5,
+     "main": "视频剪辑与创意软件出海龙头",
+     "logic": "鸿蒙原生应用适配，终端内容生态",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "彩讯股份",
+     "sub": "协同办公",
+     "rel": 4,
+     "main": "企业邮箱与协同办公，鸿蒙应用",
+     "logic": "鸿蒙原生应用与华为云，政企协同",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "用友网络",
+     "sub": "ERP",
+     "rel": 6,
+     "main": "企业ERP龙头，云化转型",
+     "logic": "华为云生态与鸿蒙适配，ERP国产化替代",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "金蝶国际",
+     "sub": "ERP",
+     "rel": 6,
+     "main": "云ERP龙头，中小企业市占领先",
+     "logic": "华为云深度合作，鸿蒙与信创适配",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "赛意信息",
+     "sub": "工业软件",
+     "rel": 6,
+     "main": "工业软件与智能制造实施",
+     "logic": "华为云与鸿蒙工业应用，制造业数字化",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "汉得信息",
+     "sub": "咨询与实施",
+     "rel": 4,
+     "main": "企业数字化咨询与实施服务",
+     "logic": "华为云生态实施伙伴，ERP云化配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "鼎捷软件",
+     "sub": "工业软件",
+     "rel": 4,
+     "main": "制造业ERP与工业软件",
+     "logic": "华为云与鲲鹏适配，制造业信创",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "法本信息",
+     "sub": "IT外包",
+     "rel": 5,
+     "main": "软件技术服务与解决方案",
+     "logic": "华为软件外包与鸿蒙开发服务",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "博彦科技",
+     "sub": "IT外包",
+     "rel": 4,
+     "main": "IT服务与金融科技",
+     "logic": "华为IT外包服务，云与鸿蒙项目",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "中科创达",
+     "sub": "智能操作系统",
+     "rel": 6,
+     "main": "智能汽车与终端操作系统，全球领先",
+     "logic": "鸿蒙与座舱OS适配，终端与汽车软件平台",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "光庭信息",
+     "sub": "汽车软件",
+     "rel": 6,
+     "main": "汽车电子软件与地图数据",
+     "logic": "智能座舱与智驾软件，华为汽车链软件配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "四维图新",
+     "sub": "高精地图",
+     "rel": 5,
+     "main": "高精地图与车载芯片，位置服务",
+     "logic": "高精地图与车载导航，智驾方案数据层",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "科大讯飞",
+     "sub": "AI与语音",
+     "rel": 6,
+     "main": "智能语音与认知大模型",
+     "logic": "盘古大模型适配与昇腾算力合作，AI生态共建",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "拓尔思",
+     "sub": "NLP与数据",
+     "rel": 4,
+     "main": "自然语言处理与大数据，行业大模型",
+     "logic": "昇腾AI适配，政企大模型应用",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "汉王科技",
+     "sub": "OCR与手写",
+     "rel": 4,
+     "main": "手写识别与OCR，电纸书",
+     "logic": "鸿蒙终端手写与识别，交互层技术",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "虹软科技",
+     "sub": "视觉算法",
+     "rel": 5,
+     "main": "手机影像算法全球领先",
+     "logic": "华为手机影像算法供应，计算摄影核心",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "当虹科技",
+     "sub": "视频算法",
+     "rel": 4,
+     "main": "视频编转码与智能视频",
+     "logic": "昇腾视频分析与编码，算力应用",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "证通电子",
+     "sub": "金融终端与IDC",
+     "rel": 6,
+     "main": "金融电子终端与数据中心",
+     "logic": "鸿蒙金融终端与数据中心，华为生态双线",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "荣科科技",
+     "sub": "医疗IT",
+     "rel": 5,
+     "main": "医疗信息化与智慧城市",
+     "logic": "华为医疗云与昇腾适配，行业方案",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "华宇软件",
+     "sub": "政法IT",
+     "rel": 4,
+     "main": "法院与检察信息化龙头",
+     "logic": "华为云与信创适配，政法行业方案",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "太极股份",
+     "sub": "系统集成",
+     "rel": 4,
+     "main": "政务云与系统集成国家队",
+     "logic": "华为生态集成商，政务信创项目",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "东华软件",
+     "sub": "医疗与集成",
+     "rel": 4,
+     "main": "医疗IT与系统集成",
+     "logic": "华为云与鲲鹏适配，行业集成",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "长亮科技",
+     "sub": "银行IT",
+     "rel": 4,
+     "main": "银行核心系统与分布式架构",
+     "logic": "华为金融云与高斯数据库适配",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "科蓝软件",
+     "sub": "银行IT",
+     "rel": 4,
+     "main": "互联网银行与鸿蒙金融",
+     "logic": "鸿蒙金融应用与华为云，银行渠道创新",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "宇信科技",
+     "sub": "银行IT",
+     "rel": 4,
+     "main": "银行IT解决方案，信贷与监管",
+     "logic": "华为云与信创适配，金融数字化",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "亚康股份",
+     "sub": "算力运维",
+     "rel": 4,
+     "main": "IT设备销售与算力运维服务",
+     "logic": "昇腾算力运维与集成，智算中心服务",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "汉仪股份",
+     "sub": "字体与设计",
+     "rel": 4,
+     "main": "中文字体设计与字库",
+     "logic": "鸿蒙系统字体供应，生态基础资源",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai",
+   "name": "AI与云计算",
+   "color": "#5f9db4",
+   "companies": [
+    {
+     "name": "云从科技",
+     "sub": "AI算法",
+     "rel": 5,
+     "main": "人机协同平台与计算机视觉",
+     "logic": "昇腾AI生态算法适配，行业大模型落地",
+     "hb": 0,
+     "also": [
+      "harmony"
+     ]
+    },
+    {
+     "name": "云天励飞",
+     "sub": "AI芯片与算法",
+     "rel": 4,
+     "main": "视觉AI芯片与城市治理算法",
+     "logic": "昇腾生态协同，边缘AI芯片布局",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "海康威视",
+     "sub": "智能物联",
+     "rel": 5,
+     "main": "安防与智能物联全球龙头",
+     "logic": "昇腾AI芯片重要客户，视频分析算力需求方",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "大华股份",
+     "sub": "智能物联",
+     "rel": 5,
+     "main": "视频监控与智慧物联第二极",
+     "logic": "昇腾算力与鸿蒙终端适配，安防生态",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "千方科技",
+     "sub": "智慧交通",
+     "rel": 6,
+     "main": "智慧交通与车路协同，V2X领先",
+     "logic": "与华为共拓车路协同，交通数字化生态伙伴",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "金溢科技",
+     "sub": "ETC与V2X",
+     "rel": 5,
+     "main": "ETC与车路协同设备龙头",
+     "logic": "V2X与车载单元，华为智驾路侧配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "万集科技",
+     "sub": "ETC与激光雷达",
+     "rel": 4,
+     "main": "ETC、激光雷达与车路协同",
+     "logic": "路侧感知与激光雷达，智驾基础设施",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "锐明技术",
+     "sub": "商用车监控",
+     "rel": 5,
+     "main": "商用车视频监控与安全管理",
+     "logic": "昇腾车载算力与鸿蒙终端，商用车智能化",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "捷顺科技",
+     "sub": "智慧停车",
+     "rel": 4,
+     "main": "智慧停车与出入口管理",
+     "logic": "鸿蒙终端与华为云，城市停车场景",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盛视科技",
+     "sub": "智慧口岸",
+     "rel": 4,
+     "main": "口岸查验与智能通关设备",
+     "logic": "昇腾AI与鸿蒙终端，口岸数字化",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "佳都科技",
+     "sub": "轨道交通AI",
+     "rel": 4,
+     "main": "轨道交通智能化与城市大脑",
+     "logic": "华为云与昇腾适配，轨交数字化",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "科华数据",
+     "sub": "数据中心与UPS",
+     "rel": 5,
+     "main": "UPS电源与数据中心，储能布局",
+     "logic": "数据中心供配电与液冷，算力基建核心配套",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "科士达",
+     "sub": "UPS与储能",
+     "rel": 5,
+     "main": "UPS电源与光伏储能，数据中心供电",
+     "logic": "数据中心UPS与储能，算力与能源双线",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "润泽科技",
+     "sub": "IDC",
+     "rel": 4,
+     "main": "高等级数据中心运营商，智算中心布局",
+     "logic": "智算中心承载昇腾算力，算力租赁基础设施",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "光环新网",
+     "sub": "IDC与云",
+     "rel": 4,
+     "main": "数据中心与AWS云运营",
+     "logic": "IDC资源承载算力需求，云服务配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "数据港",
+     "sub": "IDC",
+     "rel": 4,
+     "main": "定制化数据中心，互联网大客户为主",
+     "logic": "数据中心建设与运营，算力承载",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "奥飞数据",
+     "sub": "IDC",
+     "rel": 4,
+     "main": "IDC与算力服务，华南区域领先",
+     "logic": "智算中心与算力服务，昇腾算力承载",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "首都在线",
+     "sub": "云与算力",
+     "rel": 4,
+     "main": "云计算与全球算力网络",
+     "logic": "算力调度与云服务，昇腾算力运营",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "易华录",
+     "sub": "数据存储",
+     "rel": 4,
+     "main": "数据湖与蓝光存储，磁光电混合",
+     "logic": "磁光电混合存储方案，华为存储生态协同",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "同有科技",
+     "sub": "存储系统",
+     "rel": 4,
+     "main": "国产存储系统与闪存阵列",
+     "logic": "信创存储与华为存储生态配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "中电港",
+     "sub": "元器件分销",
+     "rel": 4,
+     "main": "电子元器件分销与技术服务",
+     "logic": "华为生态元器件分销，供应链服务",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "力源信息",
+     "sub": "元器件分销",
+     "rel": 4,
+     "main": "IC分销与自研芯片",
+     "logic": "华为链元器件分销，供应链环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "深圳华强",
+     "sub": "元器件分销",
+     "rel": 4,
+     "main": "电子元器件分销与产业互联网",
+     "logic": "华为链分销服务，供应链平台",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "phone",
+   "name": "消费电子与终端",
+   "color": "#5f84b4",
+   "companies": [
+    {
+     "name": "京东方A",
+     "sub": "面板",
+     "rel": 8,
+     "main": "全球LCD与OLED面板龙头",
+     "logic": "华为手机OLED与折叠屏面板主供，单机价值量最高环节之一",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "TCL科技",
+     "sub": "面板",
+     "rel": 6,
+     "main": "大尺寸LCD与LTPS面板，印刷OLED布局",
+     "logic": "华为手机与笔电面板供应，国产面板双极之一",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "维信诺",
+     "sub": "OLED面板",
+     "rel": 5,
+     "main": "中小尺寸OLED与屏下摄像方案",
+     "logic": "华为手机OLED面板供应，折叠与屏下技术协同",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "深天马A",
+     "sub": "面板",
+     "rel": 5,
+     "main": "中小尺寸LTPS与车载面板",
+     "logic": "华为手机与车载显示面板供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "欧菲光",
+     "sub": "光学模组",
+     "rel": 7,
+     "main": "摄像头模组与光学镜头，指纹模组",
+     "logic": "华为手机摄像头模组重回供应，模组环节弹性大",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "舜宇光学",
+     "sub": "光学镜头",
+     "rel": 7,
+     "main": "手机镜头与车载镜头全球领先",
+     "logic": "华为手机镜头主供，高端机型份额领先",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "联创电子",
+     "sub": "光学镜头",
+     "rel": 7,
+     "main": "手机与车载镜头，模造玻璃领先",
+     "logic": "华为手机镜头与车载ADAS镜头供应",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "水晶光电",
+     "sub": "光学元件",
+     "rel": 7,
+     "main": "光学滤光片与棱镜，薄膜光学领先",
+     "logic": "华为手机滤光片与棱镜主供，潜望式长焦受益",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "永新光学",
+     "sub": "光学元件",
+     "rel": 5,
+     "main": "显微镜与车载镜头，光学元件",
+     "logic": "车载镜头与激光雷达光学件，智驾感知配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "丘钛科技",
+     "sub": "摄像头模组",
+     "rel": 6,
+     "main": "摄像头模组与指纹模组，中高端为主",
+     "logic": "华为手机摄像头模组供应，模组环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "五方光电",
+     "sub": "滤光片",
+     "rel": 5,
+     "main": "红外截止滤光片与生物识别滤光片",
+     "logic": "华为手机滤光片供应，影像链上游",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "东田微",
+     "sub": "滤光片",
+     "rel": 5,
+     "main": "摄像头滤光片与光学镀膜",
+     "logic": "华为手机滤光片配套，光学镀膜环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "昀冢科技",
+     "sub": "摄像头结构件",
+     "rel": 5,
+     "main": "摄像头模组结构件与光学驱动",
+     "logic": "华为手机摄像头结构件供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "联创光电",
+     "sub": "红外与激光",
+     "rel": 5,
+     "main": "红外LED、激光与超导",
+     "logic": "红外与激光器件，终端与装备配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "福日电子",
+     "sub": "手机ODM",
+     "rel": 6,
+     "main": "手机ODM与LED，华为代工体系",
+     "logic": "华为手机ODM与代工，整机制造环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "卓翼科技",
+     "sub": "ODM",
+     "rel": 5,
+     "main": "网络终端与消费电子ODM",
+     "logic": "华为网络终端与智能硬件代工",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "德赛电池",
+     "sub": "电池",
+     "rel": 7,
+     "main": "手机电池BMS与封装龙头",
+     "logic": "华为手机电池主供，BMS电源管理核心",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "欣旺达",
+     "sub": "电池",
+     "rel": 6,
+     "main": "消费电池与动力电池，PACK领先",
+     "logic": "华为手机电池PACK供应，终端与储能双线",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "珠海冠宇",
+     "sub": "电池",
+     "rel": 5,
+     "main": "聚合物软包电池，笔电与手机",
+     "logic": "华为笔电与手机电池供应",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "信维通信",
+     "sub": "天线与射频",
+     "rel": 7,
+     "main": "天线与无线充电，射频前端布局",
+     "logic": "华为手机天线与无线充电模组主供",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "硕贝德",
+     "sub": "天线",
+     "rel": 5,
+     "main": "天线与无线充电，5G毫米波布局",
+     "logic": "华为手机天线供应，射频链路配套",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "麦捷科技",
+     "sub": "电感与滤波器",
+     "rel": 5,
+     "main": "电感、LTCC滤波器与射频器件",
+     "logic": "华为手机电感与滤波器供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "顺络电子",
+     "sub": "电感",
+     "rel": 6,
+     "main": "片式电感全球领先，一体成型电感",
+     "logic": "华为手机与基站电感主供，单机用量大",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "风华高科",
+     "sub": "MLCC",
+     "rel": 5,
+     "main": "MLCC与片式电阻，被动元件龙头",
+     "logic": "华为终端与基站MLCC国产替代",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "三环集团",
+     "sub": "陶瓷与MLCC",
+     "rel": 6,
+     "main": "陶瓷插芯、MLCC与陶瓷封装",
+     "logic": "光纤陶瓷插芯与MLCC，通信与终端双线",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "洁美科技",
+     "sub": "载带",
+     "rel": 4,
+     "main": "电子元器件载带与离型膜",
+     "logic": "MLCC与元器件载带，被动元件上游",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "火炬电子",
+     "sub": "电容器",
+     "rel": 4,
+     "main": "陶瓷电容与特种电子元件",
+     "logic": "高可靠电容，通信与军工配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "宏达电子",
+     "sub": "钽电容",
+     "rel": 4,
+     "main": "钽电容器与电源模块",
+     "logic": "高可靠电容，通信设备配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "江海股份",
+     "sub": "电容器",
+     "rel": 4,
+     "main": "铝电解电容与超级电容",
+     "logic": "电源与逆变电容，能源与通信配套",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "nearlink",
+   "name": "星闪与无线连接",
+   "color": "#5f65b4",
+   "companies": [
+    {
+     "name": "高鸿股份",
+     "sub": "星闪与C-V2X",
+     "rel": 5,
+     "main": "C-V2X车联网与星闪技术布局",
+     "logic": "星闪联盟核心成员，短距无线与车联网芯片方案",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "美格智能",
+     "sub": "无线模组",
+     "rel": 5,
+     "main": "5G与智能模组，车载模组领先",
+     "logic": "华为海思模组方案合作，5G与车载模组供应",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "移远通信",
+     "sub": "无线模组",
+     "rel": 6,
+     "main": "蜂窝物联网模组全球第一",
+     "logic": "5G与车规模组，华为芯片平台合作",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "广和通",
+     "sub": "无线模组",
+     "rel": 5,
+     "main": "无线通信模组，PC与车载领先",
+     "logic": "华为生态模组合作，终端连接环节",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "有方科技",
+     "sub": "无线模组",
+     "rel": 4,
+     "main": "物联网通信模组与终端",
+     "logic": "蜂窝模组供应，连接层配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "日海智能",
+     "sub": "无线模组",
+     "rel": 4,
+     "main": "物联网模组与通信服务",
+     "logic": "模组与连接服务，通信生态配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "宜通世纪",
+     "sub": "通信服务",
+     "rel": 4,
+     "main": "通信网络工程与运维服务",
+     "logic": "华为通信工程与代维服务，网络建设环节",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "中贝通信",
+     "sub": "通信工程",
+     "rel": 5,
+     "main": "通信网络建设与运维，算力布局",
+     "logic": "华为通信工程服务商，网络建设与算力双线",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "润建股份",
+     "sub": "通信运维",
+     "rel": 4,
+     "main": "通信网络运维与数字化服务",
+     "logic": "华为网络代维与工程服务",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "嘉环科技",
+     "sub": "通信服务",
+     "rel": 4,
+     "main": "通信技术服务与华为生态",
+     "logic": "华为核心服务商，网络建设与运维",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "纵横通信",
+     "sub": "通信服务",
+     "rel": 4,
+     "main": "通信网络建设与维护",
+     "logic": "华为通信工程服务，网络建设配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "直真科技",
+     "sub": "OSS运维",
+     "rel": 4,
+     "main": "电信OSS运维支撑系统",
+     "logic": "华为网络运维系统配套，运营商侧软件",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "震有科技",
+     "sub": "核心网",
+     "rel": 4,
+     "main": "通信核心网与专网设备",
+     "logic": "核心网设备与华为生态互补，专网通信",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "吉大正元",
+     "sub": "信息安全",
+     "rel": 4,
+     "main": "PKI身份认证与信息安全",
+     "logic": "华为生态安全组件，信创安全配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盛路通信",
+     "sub": "天线",
+     "rel": 5,
+     "main": "基站天线与微波天线",
+     "logic": "华为基站天线供应，无线覆盖环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "大富科技",
+     "sub": "滤波器",
+     "rel": 6,
+     "main": "基站滤波器与射频器件全球领先",
+     "logic": "华为基站滤波器核心供应商，长期深度绑定",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "灿勤科技",
+     "sub": "陶瓷滤波器",
+     "rel": 5,
+     "main": "介质波导滤波器，5G基站核心件",
+     "logic": "华为哈勃参股，5G基站介质滤波器主供",
+     "hb": 1,
+     "also": []
+    },
+    {
+     "name": "武汉凡谷",
+     "sub": "滤波器",
+     "rel": 5,
+     "main": "基站射频滤波器与子系统",
+     "logic": "华为基站滤波器供应商，射频前端配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "通宇通讯",
+     "sub": "天线",
+     "rel": 4,
+     "main": "基站天线与射频器件",
+     "logic": "基站天线供应，无线网络配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "世嘉科技",
+     "sub": "滤波器与天线",
+     "rel": 4,
+     "main": "基站滤波器、天线与电梯导轨",
+     "logic": "射频器件供应，基站配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "三维通信",
+     "sub": "通信服务",
+     "rel": 4,
+     "main": "通信工程与互联网广告",
+     "logic": "通信网络建设服务，运营商配套",
+     "hb": 0,
+     "also": []
+    }
+   ]
+  },
+  {
+   "id": "auto",
+   "name": "智能汽车",
+   "color": "#7e5fb4",
+   "companies": [
+    {
+     "name": "赛力斯",
+     "sub": "鸿蒙智行整车",
+     "rel": 10,
+     "main": "问界品牌母公司，高端新能源整车",
+     "logic": "鸿蒙智行首个且最深合作车企，问界全系搭载华为智驾与座舱",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "江淮汽车",
+     "sub": "鸿蒙智行整车",
+     "rel": 9,
+     "main": "商乘并举整车厂，高端品牌合作",
+     "logic": "尊界品牌合作方，华为超高端车型落地载体",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "北汽蓝谷",
+     "sub": "鸿蒙智行整车",
+     "rel": 8,
+     "main": "极狐与享界品牌，新能源整车",
+     "logic": "享界品牌合作方，华为智选与HI双模式并行",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "长安汽车",
+     "sub": "HI模式整车",
+     "rel": 8,
+     "main": "自主品牌龙头，阿维塔与深蓝",
+     "logic": "阿维塔深度搭载华为智驾，深蓝采用华为方案",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "上汽集团",
+     "sub": "鸿蒙智行整车",
+     "rel": 6,
+     "main": "国内最大汽车集团，自主与合资并举",
+     "logic": "尚界品牌合作，华为智选进入主流价格带",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "东风汽车",
+     "sub": "整车合作",
+     "rel": 5,
+     "main": "商用车与乘用车，岚图品牌",
+     "logic": "岚图与猛士搭载华为智驾，多品牌合作",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "广汽集团",
+     "sub": "整车合作",
+     "rel": 5,
+     "main": "自主与合资整车集团",
+     "logic": "传祺与埃安部分车型采用华为智驾方案",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "江铃汽车",
+     "sub": "整车合作",
+     "rel": 5,
+     "main": "商用车与乘用车，轻卡领先",
+     "logic": "与华为在智驾与座舱合作，商乘并举",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "比亚迪",
+     "sub": "整车合作",
+     "rel": 5,
+     "main": "新能源整车全球龙头",
+     "logic": "方程豹部分车型搭载华为乾崑智驾，头部车企背书",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "奇瑞汽车",
+     "sub": "鸿蒙智行整车",
+     "rel": 5,
+     "main": "自主出口龙头，多品牌布局",
+     "logic": "智界品牌合作方，华为智选重要一极",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "宇通客车",
+     "sub": "商用车",
+     "rel": 4,
+     "main": "客车龙头，新能源客车领先",
+     "logic": "商用车智驾与座舱合作，车队智能化",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "福田汽车",
+     "sub": "商用车",
+     "rel": 4,
+     "main": "商用车龙头，重卡与轻卡",
+     "logic": "商用车智能化合作，华为智驾进入商用车",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "德赛西威",
+     "sub": "座舱与智驾域控",
+     "rel": 7,
+     "main": "智能座舱与智驾域控制器国内龙头",
+     "logic": "域控制器与座舱产品，华为芯片与方案协同供应",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "华阳集团",
+     "sub": "座舱与HUD",
+     "rel": 6,
+     "main": "智能座舱、HUD与无线充电",
+     "logic": "华为智选车型座舱配套，HUD与屏显供应",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "均胜电子",
+     "sub": "安全与座舱",
+     "rel": 5,
+     "main": "汽车安全与智能座舱，全球布局",
+     "logic": "座舱域控与安全系统，智选车型配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "保隆科技",
+     "sub": "空气悬架与传感",
+     "rel": 6,
+     "main": "空气悬架、TPMS与传感器",
+     "logic": "智选车型空气悬架与传感器供应，底盘环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "伯特利",
+     "sub": "线控制动",
+     "rel": 6,
+     "main": "线控制动One-Box与ESC国内领先",
+     "logic": "智驾执行层线控制动，华为智驾车型配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "拓普集团",
+     "sub": "底盘与内饰",
+     "rel": 5,
+     "main": "底盘轻量化与内饰件，平台型Tier1",
+     "logic": "智选车型底盘与内饰配套，单车价值量高",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    },
+    {
+     "name": "中鼎股份",
+     "sub": "密封与空悬",
+     "rel": 4,
+     "main": "橡胶密封与空气悬架系统",
+     "logic": "底盘与密封件，整车配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "浙江世宝",
+     "sub": "转向系统",
+     "rel": 4,
+     "main": "汽车转向系统，线控转向布局",
+     "logic": "线控转向执行层，智驾配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "精锻科技",
+     "sub": "精密锻件",
+     "rel": 4,
+     "main": "汽车精密锻件与差速器齿轮",
+     "logic": "传动与底盘锻件，整车配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "银轮股份",
+     "sub": "热管理",
+     "rel": 5,
+     "main": "汽车热管理与尾气处理",
+     "logic": "整车热管理与数据中心液冷双线",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "三花智控",
+     "sub": "热管理",
+     "rel": 5,
+     "main": "热管理部件全球龙头，电子膨胀阀",
+     "logic": "热管理与机器人执行器，汽车与机器人双线",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    },
+    {
+     "name": "欣锐科技",
+     "sub": "车载电源",
+     "rel": 5,
+     "main": "车载充电机OBC与DC-DC",
+     "logic": "车载电源配套智选车型，三电环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "威迈斯",
+     "sub": "车载电源",
+     "rel": 4,
+     "main": "车载充电机与电源集成",
+     "logic": "OBC与电源模块，整车配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "汇川技术",
+     "sub": "电驱与工控",
+     "rel": 5,
+     "main": "工控与新能源汽车电驱龙头",
+     "logic": "电驱系统与工控，汽车与机器人双线",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    },
+    {
+     "name": "光峰科技",
+     "sub": "车载显示",
+     "rel": 5,
+     "main": "激光显示与车载光学",
+     "logic": "车载投影与显示，智能座舱配套",
+     "hb": 0,
+     "also": [
+      "phone"
+     ]
+    },
+    {
+     "name": "星宇股份",
+     "sub": "车灯",
+     "rel": 4,
+     "main": "汽车车灯龙头，智能车灯",
+     "logic": "智能车灯与氛围灯，整车配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "华域汽车",
+     "sub": "零部件平台",
+     "rel": 4,
+     "main": "综合零部件平台，座椅与电驱",
+     "logic": "零部件平台供应，整车配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "炬光科技",
+     "sub": "激光雷达光学",
+     "rel": 4,
+     "main": "激光光学与车载激光雷达模块",
+     "logic": "华为哈勃参股，激光雷达发射模块供应",
+     "hb": 1,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "华测导航",
+     "sub": "高精定位",
+     "rel": 4,
+     "main": "高精度GNSS定位，驾考与测绘",
+     "logic": "高精定位与组合导航，智驾定位环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "北斗星通",
+     "sub": "北斗导航",
+     "rel": 4,
+     "main": "北斗芯片与高精度定位",
+     "logic": "北斗定位芯片，智驾与终端定位",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盟升电子",
+     "sub": "卫星通信终端",
+     "rel": 5,
+     "main": "卫星导航与通信终端，天线",
+     "logic": "手机直连卫星与车载卫星通信终端供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "海格通信",
+     "sub": "北斗与卫星",
+     "rel": 5,
+     "main": "北斗导航与卫星通信，无线通信",
+     "logic": "卫星通信与北斗，华为卫星通信链配套",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    },
+    {
+     "name": "华力创通",
+     "sub": "卫星通信基带",
+     "rel": 5,
+     "main": "卫星通信基带芯片与终端",
+     "logic": "天通卫星基带芯片，华为手机直连卫星核心供应",
+     "hb": 0,
+     "also": [
+      "nearlink"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "energy",
+   "name": "数字能源",
+   "color": "#a35fb4",
+   "companies": [
+    {
+     "name": "阳光电源",
+     "sub": "逆变器与储能",
+     "rel": 7,
+     "main": "光伏逆变器与储能系统全球龙头",
+     "logic": "逆变器与储能全球龙头，与华为数字能源同赛道竞争，光储生态交集",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "锦浪科技",
+     "sub": "逆变器",
+     "rel": 5,
+     "main": "组串式逆变器，海外占比高",
+     "logic": "组串逆变器供应，光储生态配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "固德威",
+     "sub": "逆变器",
+     "rel": 5,
+     "main": "组串逆变器与储能逆变器",
+     "logic": "光储逆变器供应，分布式光伏配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "上能电气",
+     "sub": "逆变器与储能",
+     "rel": 5,
+     "main": "集中式逆变器与储能变流器",
+     "logic": "集中式逆变与储能PCS，地面电站配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "德业股份",
+     "sub": "逆变器与除湿",
+     "rel": 4,
+     "main": "微型逆变器与储能，家电除湿机",
+     "logic": "微逆与储能产品，分布式光储配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "禾迈股份",
+     "sub": "微型逆变器",
+     "rel": 4,
+     "main": "微型逆变器全球领先",
+     "logic": "微逆产品，分布式光伏组件级电力电子",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "南都电源",
+     "sub": "储能电池",
+     "rel": 5,
+     "main": "储能电池与系统集成，通信后备电源",
+     "logic": "通信基站后备电源与储能，数字能源配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "派能科技",
+     "sub": "储能电池",
+     "rel": 4,
+     "main": "户用储能电池系统",
+     "logic": "户储电池系统，光储一体配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "鹏辉能源",
+     "sub": "电池",
+     "rel": 4,
+     "main": "消费与储能电池，钠电布局",
+     "logic": "储能电芯与消费电池，能源与终端双线",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "亿纬锂能",
+     "sub": "电池",
+     "rel": 5,
+     "main": "锂原电池与动力储能电池",
+     "logic": "储能电芯与通信后备电源，能源链配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "宁德时代",
+     "sub": "动力与储能电池",
+     "rel": 6,
+     "main": "全球动力电池与储能龙头",
+     "logic": "动力与储能电芯全球龙头，为华为数字能源储能系统提供电芯来源",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "特锐德",
+     "sub": "充电桩",
+     "rel": 5,
+     "main": "充电桩制造与充电网运营龙头",
+     "logic": "充电桩与超充网络，华为超充生态协同",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "万马股份",
+     "sub": "充电桩与电缆",
+     "rel": 4,
+     "main": "充电桩与电线电缆",
+     "logic": "充电桩与高压电缆，超充基建配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "盛弘股份",
+     "sub": "充电模块",
+     "rel": 4,
+     "main": "充电模块与电能质量设备",
+     "logic": "充电模块核心部件，超充桩上游",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "通合科技",
+     "sub": "充电模块",
+     "rel": 4,
+     "main": "充电电源模块与电力操作电源",
+     "logic": "充电模块供应，超充设备配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "中恒电气",
+     "sub": "HVDC电源",
+     "rel": 5,
+     "main": "高压直流电源与数据中心供电",
+     "logic": "HVDC高压直流供电，数据中心与通信电源",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "麦格米特",
+     "sub": "电源与工控",
+     "rel": 5,
+     "main": "电源产品与工业自动化，服务器电源",
+     "logic": "服务器电源与工控电源，算力与制造双线",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "欧陆通",
+     "sub": "服务器电源",
+     "rel": 5,
+     "main": "服务器电源与适配器，高功率布局",
+     "logic": "AI服务器电源供应，算力硬件供电环节",
+     "hb": 0,
+     "also": [
+      "energy"
+     ]
+    },
+    {
+     "name": "易事特",
+     "sub": "UPS与储能",
+     "rel": 4,
+     "main": "UPS电源、充电桩与储能",
+     "logic": "数据中心UPS与充电桩，能源与算力配套",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "动力源",
+     "sub": "通信电源",
+     "rel": 4,
+     "main": "通信电源与数据中心供电",
+     "logic": "通信基站电源，数字能源配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "良信股份",
+     "sub": "低压电器",
+     "rel": 4,
+     "main": "低压电器与配电设备，新能源为主",
+     "logic": "光伏储能与充电桩低压电器供应",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "正泰电器",
+     "sub": "低压电器",
+     "rel": 4,
+     "main": "低压电器龙头，光伏电站布局",
+     "logic": "配电与光伏，能源基建配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "宏发股份",
+     "sub": "继电器",
+     "rel": 4,
+     "main": "继电器全球龙头，高压直流继电器",
+     "logic": "新能源汽车与储能高压继电器供应",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "中熔电气",
+     "sub": "熔断器",
+     "rel": 4,
+     "main": "电力熔断器与激励熔断器",
+     "logic": "新能源汽车与储能熔断器，安全保护环节",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "金盘科技",
+     "sub": "干式变压器",
+     "rel": 4,
+     "main": "干式变压器与储能系统",
+     "logic": "数据中心与光伏干变，能源与算力配套",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "robot",
+   "name": "机器人与自动化",
+   "color": "#6e7f93",
+   "companies": [
+    {
+     "name": "绿的谐波",
+     "sub": "谐波减速器",
+     "rel": 5,
+     "main": "谐波减速器国产龙头，精度寿命领先",
+     "logic": "机器人关节核心部件，华为机器人链执行层",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "双环传动",
+     "sub": "精密齿轮与RV",
+     "rel": 5,
+     "main": "齿轮与RV减速器，新能源齿轴",
+     "logic": "RV减速器与精密齿轮，机器人关节配套",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "中大力德",
+     "sub": "减速器与电机",
+     "rel": 4,
+     "main": "减速器、电机与驱动一体化",
+     "logic": "机器人关节模组，执行层配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "鸣志电器",
+     "sub": "步进与空心杯电机",
+     "rel": 5,
+     "main": "步进电机与空心杯电机全球领先",
+     "logic": "机器人灵巧手与关节电机，执行层核心",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "步科股份",
+     "sub": "伺服与HMI",
+     "rel": 4,
+     "main": "伺服系统与人机界面，低压伺服",
+     "logic": "机器人伺服与驱动，运动控制环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "雷赛智能",
+     "sub": "运动控制",
+     "rel": 4,
+     "main": "步进与伺服系统，运动控制卡",
+     "logic": "运动控制与伺服，机器人控制层",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "禾川科技",
+     "sub": "伺服与PLC",
+     "rel": 4,
+     "main": "伺服系统与PLC，工业自动化",
+     "logic": "伺服与控制器，自动化产线配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "埃斯顿",
+     "sub": "工业机器人",
+     "rel": 4,
+     "main": "工业机器人本体与核心部件",
+     "logic": "机器人本体与伺服，制造自动化配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "拓斯达",
+     "sub": "机器人集成",
+     "rel": 4,
+     "main": "工业机器人与自动化集成",
+     "logic": "自动化产线与机器人集成，制造环节",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "新时达",
+     "sub": "机器人与电梯控制",
+     "rel": 4,
+     "main": "机器人本体与电梯控制，运动控制",
+     "logic": "机器人本体与控制，制造自动化",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "柯力传感",
+     "sub": "力传感器",
+     "rel": 5,
+     "main": "称重与力传感器龙头，六维力布局",
+     "logic": "六维力传感器，机器人触觉感知环节",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "汉威科技",
+     "sub": "传感器",
+     "rel": 4,
+     "main": "气体与柔性传感器，电子皮肤布局",
+     "logic": "柔性触觉传感器，机器人感知层",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "奥比中光",
+     "sub": "3D视觉",
+     "rel": 5,
+     "main": "3D视觉感知与深度相机",
+     "logic": "机器人3D视觉与华为生态，感知层核心",
+     "hb": 0,
+     "also": [
+      "ai"
+     ]
+    },
+    {
+     "name": "凌云光",
+     "sub": "机器视觉",
+     "rel": 4,
+     "main": "机器视觉与光纤器件，工业检测",
+     "logic": "机器视觉检测，制造与机器人配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "天准科技",
+     "sub": "机器视觉装备",
+     "rel": 4,
+     "main": "机器视觉装备与智能检测",
+     "logic": "视觉检测装备，制造环节配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "奥普特",
+     "sub": "机器视觉",
+     "rel": 4,
+     "main": "机器视觉光源与镜头，检测方案",
+     "logic": "视觉部件与方案，自动化检测配套",
+     "hb": 0,
+     "also": []
+    },
+    {
+     "name": "五洲新春",
+     "sub": "丝杠与轴承",
+     "rel": 4,
+     "main": "轴承与丝杠，机器人丝杠布局",
+     "logic": "行星滚柱丝杠，机器人直线执行器",
+     "hb": 0,
+     "also": [
+      "auto"
+     ]
+    },
+    {
+     "name": "恒立液压",
+     "sub": "液压与丝杠",
+     "rel": 4,
+     "main": "液压件龙头，电动缸与丝杠布局",
+     "logic": "电动缸与丝杠，机器人执行器布局",
+     "hb": 0,
+     "also": [
+      "robot"
+     ]
+    }
+   ]
+  }
+ ]
+};
+</script>
+<script>
+/* 华为链图谱 - 布局与渲染引擎 */
+(function () {
+  'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ASPECT = 1.72;  // 横向拉伸，适配宽屏
+  const state = {
+    nodes: [], links: [],
+    scale: 1, tx: 0, ty: 0,
+    hovered: null, selected: null,
+    alpha: 1, running: true,
+    catFilter: null, query: '',
+    showLabels: true
+  };
+
+  // ---------- 数据准备 ----------
+  function buildGraph(data) {
+    const nodes = [], links = [];
+    const byName = new Map();
+
+    // 中心
+    nodes.push({
+      id: '__hw__', name: '华为', type: 'center', r: 54,
+      x: 0, y: 0, ax: 0, ay: 0, fixed: true
+    });
+
+    const cats = data.categories;
+    // 计算扇区角度（按节点数加权）
+    const total = cats.reduce((s, c) => s + Math.sqrt(c.companies.length), 0);
+    let acc = -Math.PI / 2;
+
+    cats.forEach((cat) => {
+      const span = (Math.sqrt(cat.companies.length) / total) * Math.PI * 2;
+      const mid = acc + span / 2;
+      acc += span;
+
+      const hubR = 250;
+      const hx = Math.cos(mid) * hubR * ASPECT, hy = Math.sin(mid) * hubR;
+      const hub = {
+        id: 'cat:' + cat.id, name: cat.name, type: 'cat', cat: cat.id,
+        color: cat.color, r: 22,
+        x: hx, y: hy, ax: hx, ay: hy,
+        a0: acc - span, a1: acc, mid
+      };
+      nodes.push(hub);
+      hub._maxRR = 0;
+      links.push({ s: '__hw__', t: hub.id, kind: 'trunk', cat: cat.id });
+
+      // 公司节点：按关联强度排序后，由内向外扇形分层
+      const comps = cat.companies.slice().sort((a, b) => b.rel - a.rel);
+      const n = comps.length;
+      const R0 = 345, DR = 58;
+      const rows = Math.max(2, Math.min(5, Math.ceil(Math.sqrt(n / 2.0))));
+      const wts = [];
+      for (let j = 0; j < rows; j++) wts.push(R0 + j * DR);
+      const wsum = wts.reduce((a, b) => a + b, 0);
+      const perRow = wts.map((w) => Math.round(n * w / wsum));
+      perRow[rows - 1] += n - perRow.reduce((a, b) => a + b, 0);
+
+      let idx = 0;
+      let maxRR = R0;
+      perRow.forEach((cnt, j) => {
+        maxRR = Math.max(maxRR, R0 + j * DR);
+        const rr = R0 + j * DR;
+        for (let k = 0; k < cnt && idx < n; k++, idx++) {
+          const c = comps[idx];
+          const u = cnt === 1 ? 0.5 : k / (cnt - 1);
+          const ang = mid + (u - 0.5) * span * 1.22;
+          const ax = Math.cos(ang) * rr * ASPECT;
+          const ay = Math.sin(ang) * rr;
+
+          let node = byName.get(c.name);
+          if (!node) {
+            node = {
+              id: 'co:' + c.name, name: c.name, type: 'company',
+              cat: cat.id, color: cat.color,
+              rel: c.rel, r: 3.6 + Math.sqrt(c.rel) * 2.9,
+              main: c.main, logic: c.logic, subs: [],
+              x: ax, y: ay, ax: ax, ay: ay, multi: 0
+            };
+            byName.set(c.name, node);
+            nodes.push(node);
+          } else {
+            node.rel = Math.max(node.rel, c.rel);
+            node.r = 3.6 + Math.sqrt(node.rel) * 2.9;
+          }
+          if (c.sub && node.subs.indexOf(c.sub) < 0) node.subs.push(c.sub);
+          node.hb = node.hb || !!c.hb;
+          links.push({ s: 'cat:' + cat.id, t: node.id, kind: 'spoke', cat: cat.id });
+          (c.also || []).forEach((ac) => {
+            if (ac !== cat.id) {
+              links.push({ s: 'cat:' + ac, t: node.id, kind: 'xspoke', cat: ac });
+            }
+          });
+        }
+      });
+      hub._maxRR = maxRR;
+    });
+
+    // 多分类归属：额外连线制造“密集”
+    nodes.forEach((n) => {
+      if (n.type !== 'company') return;
+      const cs = links.filter((l) => l.t === n.id).map((l) => l.cat);
+      n.multi = cs.length;
+      n.catCount = cs.length;
+    });
+
+    // 高频节点补一条直达中心的“强关联”线
+    nodes.forEach((n) => {
+      if (n.type === 'company' && n.rel >= 9) {
+        links.push({ s: '__hw__', t: n.id, kind: 'direct', cat: n.cat });
+      }
+    });
+
+    return { nodes, links };
+  }
+
+  // ---------- 力模拟 ----------
+  function tick() {
+    const { nodes, links } = state;
+    const a = state.alpha;
+    const cx = 0, cy = 0;
+
+    // 斥力
+    for (let i = 0; i < nodes.length; i++) {
+      const p = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const q = nodes[j];
+        let dx = q.x - p.x, dy = q.y - p.y;
+        let d2 = dx * dx + dy * dy;
+        const minD = p.r + q.r + 14;
+        if (d2 < 1) { d2 = 1; dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+        if (d2 < minD * minD) {
+          const d = Math.sqrt(d2) || 1;
+          const push = (minD - d) / d * 0.5;
+          const ox = dx * push, oy = dy * push;
+          if (!p.fixed) { p.x -= ox; p.y -= oy; }
+          if (!q.fixed) { q.x += ox; q.y += oy; }
+        } else if (p.type !== 'cat' && q.type !== 'cat') {
+          const rep = 900 / d2;
+          const d = Math.sqrt(d2);
+          const ox = (dx / d) * rep, oy = (dy / d) * rep;
+          if (!p.fixed) { p.x -= ox * a; p.y -= oy * a; }
+          if (!q.fixed) { q.x += ox * a; q.y += oy * a; }
+        }
+      }
+    }
+
+    // 锚点回拉
+    nodes.forEach((n) => {
+      if (n.fixed) return;
+      const k = n.type === 'cat' ? 0.12 : 0.045;
+      n.x += (n.ax - n.x) * k * a * 3;
+      n.y += (n.ay - n.y) * k * a * 3;
+      // 径向约束：不能比中心更近
+      const d = Math.hypot(n.x, n.y);
+      const floor = n.type === 'cat' ? 200 : 300;
+      if (d < floor) {
+        n.x = (n.x / d) * floor;
+        n.y = (n.y / d) * floor;
+      }
+    });
+
+    state.alpha *= 0.985;
+    if (state.alpha < 0.008) { state.running = false; }
+  }
+
+  // ---------- 渲染 ----------
+  let svg, gRoot, gLinks, gNodes, tooltip, layerLabels;
+
+  function el(tag, attrs) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  function render(data) {
+    const { nodes, links } = state;
+
+    svg = document.getElementById('graph');
+    gRoot = el('g', {});
+    gLinks = el('g', { class: 'links' });
+    gNodes = el('g', { class: 'nodes' });
+    layerLabels = el('g', { class: 'catlabels' });
+    gRoot.appendChild(gLinks);
+    gRoot.appendChild(layerLabels);
+    gRoot.appendChild(gNodes);
+    svg.appendChild(gRoot);
+
+    const linkEls = links.map((l) => {
+      const line = el('line', { class: 'link ' + l.kind });
+      line.dataset.cat = l.cat || '';
+      const cc = (data.categories.find((c) => c.id === l.cat) || {}).color;
+      if (cc && l.kind === 'spoke') line.style.stroke = cc;
+      line.__l = l;
+      gLinks.appendChild(line);
+      return line;
+    });
+
+    const nodeEls = nodes.map((n) => {
+      const g = el('g', { class: 'node ' + n.type });
+      g.dataset.id = n.id;
+      if (n.color) g.style.color = n.color;
+      if (n.type === 'company') {
+        g.dataset.rel = n.rel >= 8 ? 'hi' : n.rel >= 6 ? 'mid' : 'lo';
+      }
+
+      if (n.type === 'center') {
+        const halo = el('circle', { r: n.r * 2.1, class: 'halo' });
+        g.appendChild(halo);
+      }
+      if (n.hb) {
+        g.appendChild(el('circle', { r: n.r + 4.5, class: 'hb-ring' }));
+      }
+      const c = el('circle', { r: n.r, class: 'dot' });
+      if (n.type === 'center') c.classList.add('center-dot');
+      g.appendChild(c);
+
+      if (n.type === 'cat') {
+        const lr = (n._maxRR || 520) + 52;
+        const lx = Math.cos(n.mid) * lr * ASPECT, ly = Math.sin(n.mid) * lr;
+        const t = el('text', {
+          class: 'cat-name', 'text-anchor': 'middle', dy: 4,
+          transform: `translate(${lx},${ly})`
+        });
+        t.textContent = n.name;
+        layerLabels.appendChild(t);
+      } else if (n.type === 'company') {
+        const t = el('text', {
+          class: 'co-name', x: 0, y: n.r + 11, 'text-anchor': 'middle'
+        });
+        t.textContent = n.name;
+        g.appendChild(t);
+        g.__label = t;
+      } else {
+        const t = el('text', { class: 'center-name', 'text-anchor': 'middle', dy: 5 });
+        t.textContent = '华为';
+        g.appendChild(t);
+      }
+      g.__n = n;
+      gNodes.appendChild(g);
+      return g;
+    });
+
+    state.linkEls = linkEls;
+    state.nodeEls = nodeEls;
+
+    bindInteractions();
+    applyTransform();
+  }
+
+  function fitView() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+    state.nodes.forEach((n) => {
+      minx = Math.min(minx, n.x - n.r - 52); maxx = Math.max(maxx, n.x + n.r + 52);
+      miny = Math.min(miny, n.y - n.r - 24); maxy = Math.max(maxy, n.y + n.r + 24);
+      if (n.type === 'cat') {
+        const lr = (n._maxRR || 520) + 52;
+        const lx = Math.cos(n.mid) * lr * ASPECT;
+        const ly = Math.sin(n.mid) * lr;
+        minx = Math.min(minx, lx - 52); maxx = Math.max(maxx, lx + 52);
+        miny = Math.min(miny, ly - 16); maxy = Math.max(maxy, ly + 16);
+      }
+    });
+    const bw = maxx - minx, bh = maxy - miny;
+    const mT = 104, mB = 78, mX = 34;
+    const availW = vw - mX * 2;
+    const availH = vh - mT - mB;
+    state.scale = Math.min(availW / bw, availH / bh);
+    state.scale = Math.min(state.scale, 1.2);
+    state.tx = vw / 2 - ((minx + maxx) / 2) * state.scale;
+    state.ty = mT + availH / 2 - ((miny + maxy) / 2) * state.scale;
+    applyTransform();
+  }
+
+  function applyTransform() {
+    window.__scale = state.scale;
+    gRoot.style.setProperty('--fs', (1 / state.scale).toFixed(4));
+    gRoot.setAttribute('transform',
+      `translate(${state.tx},${state.ty}) scale(${state.scale})`);
+  }
+
+  function paint() {
+    const { nodes, linkEls, nodeEls } = state;
+    const pos = new Map(nodes.map((n) => [n.id, n]));
+
+    linkEls.forEach((line) => {
+      const l = line.__l;
+      const s = pos.get(l.s), t = pos.get(l.t);
+      if (!s || !t) return;
+      line.setAttribute('x1', s.x); line.setAttribute('y1', s.y);
+      line.setAttribute('x2', t.x); line.setAttribute('y2', t.y);
+      line.setAttribute('stroke-width',
+        l.kind === 'trunk' ? 2.4 : l.kind === 'direct' ? 1.2 :
+        l.kind === 'xspoke' ? 0.45 : 0.7);
+    });
+
+    nodeEls.forEach((g) => {
+      const n = g.__n;
+      g.setAttribute('transform', `translate(${n.x},${n.y})`);
+    });
+
+    if (state.pinned) {
+      const p = nodeScreen(state.pinned);
+      placeTip(p.x, p.y, 18);
+    }
+  }
+
+  // ---------- 标签防重叠 ----------
+  function declutter(level) {
+    const sc = state.scale;
+    const minRel = level === 1 ? 8 : level === 2 ? 6 : 0;
+    const cand = state.nodes.filter((n) =>
+      n.type === 'cat' || n.type === 'center' ||
+      (n.type === 'company' && n.rel >= minRel));
+    cand.sort((a, b) => {
+      const pa = a.type === 'center' ? 1e6 : a.type === 'cat' ? 1e5 : a.rel;
+      const pb = b.type === 'center' ? 1e6 : b.type === 'cat' ? 1e5 : b.rel;
+      return pb - pa;
+    });
+    const boxes = [];
+    const hit = (b) => boxes.some((o) =>
+      b.x1 < o.x2 && b.x2 > o.x1 && b.y1 < o.y2 && b.y2 > o.y1);
+    // 所有节点圆点的屏幕包围盒，标签需避让
+    const dots = state.nodes
+      .filter((n) => n.type === 'company')
+      .map((n) => {
+        const cx = n.x * sc, cy = n.y * sc, rr = n.r * sc + 2.5;
+        return { n, x1: cx - rr, x2: cx + rr, y1: cy - rr, y2: cy + rr };
+      });
+    const hitDot = (b, self) => dots.some((d) => d.n !== self &&
+      b.x1 < d.x2 && b.x2 > d.x1 && b.y1 < d.y2 && b.y2 > d.y1);
+
+    cand.forEach((n) => {
+      const isCo = n.type === 'company';
+      const fs = isCo ? 10.5 : n.type === 'cat' ? 15 : 21;
+      const w = n.name.length * fs * (isCo ? 1.02 : 1.06) + 6;
+      const h = fs * 1.25;
+
+      if (!isCo) {
+        let cx, cy;
+        if (n.type === 'cat') {
+          const lr = (n._maxRR || 520) + 52;
+          cx = Math.cos(n.mid) * lr * ASPECT; cy = Math.sin(n.mid) * lr;
+        } else { cx = n.x; cy = n.y; }
+        const b = { x1: cx * sc - w / 2, x2: cx * sc + w / 2, y1: cy * sc - h / 2, y2: cy * sc + h / 2 };
+        if (hit(b)) n._labOff = true; else { n._labOff = false; boxes.push(b); }
+        return;
+      }
+
+      const off = n.r + 11;
+      const cands = [
+        { dx: 0, dy: off }, { dx: 0, dy: -off },
+        { dx: off + w / 2 / sc, dy: 3 }, { dx: -(off + w / 2 / sc), dy: 3 }
+      ];
+      let placed = false;
+      for (let i = 0; i < cands.length; i++) {
+        const o = cands[i];
+        const cx = (n.x + o.dx) * sc, cy = (n.y + o.dy) * sc;
+        const b = { x1: cx - w / 2, x2: cx + w / 2, y1: cy - h / 2, y2: cy + h / 2 };
+        if (hit(b)) continue;
+        n._labOff = false;
+        n._lx = o.dx; n._ly = o.dy;
+        boxes.push(b);
+        placed = true;
+        break;
+      }
+      if (!placed) n._labOff = true;
+    });
+
+    state.nodeEls.forEach((g) => {
+      const n = g.__n;
+      if (n.type !== 'company') return;
+      g.classList.toggle('lab-off', !!n._labOff);
+      if (g.__label && !n._labOff && n._lx !== undefined) {
+        g.__label.setAttribute('x', n._lx);
+        g.__label.setAttribute('y', n._ly);
+        g.__label.setAttribute('text-anchor', n._lx > 0 ? 'start' : n._lx < 0 ? 'end' : 'middle');
+        if (n._lx > 0) g.__label.setAttribute('x', n._lx - 4);
+        if (n._lx < 0) g.__label.setAttribute('x', n._lx + 4);
+      }
+    });
+  }
+
+  function loop() {
+    if (state.running) {
+      tick();
+      paint();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 交互 ----------
+  function bindInteractions() {
+    const wrap = document.getElementById('stage');
+
+    state.nodeEls.forEach((g) => {
+      g.addEventListener('mouseenter', (e) => {
+        const n = g.__n;
+        state.hovered = n;
+        highlight(n);
+        showTip(n, e);
+      });
+      g.addEventListener('mousemove', (e) => moveTip(e));
+      g.addEventListener('mouseleave', () => {
+        state.hovered = null;
+        highlight(null);
+        hideTip();
+      });
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const n = g.__n;
+        if (state.pinned === n) { unpin(); return; }
+        state.pinned = n;
+        highlight(n);
+        pinTip(n);
+      });
+      g.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        startDrag(g.__n, e);
+      });
+    });
+
+    // 缩放
+    wrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = wrap.getBoundingClientRect();
+      const mx = e.clientX - rect.left - state.tx;
+      const my = e.clientY - rect.top - state.ty;
+      const k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const ns = Math.min(3.2, Math.max(0.28, state.scale * k));
+      const ratio = ns / state.scale;
+      state.tx = mx - mx * ratio + state.tx;
+      state.ty = my - my * ratio + state.ty;
+      state.scale = ns;
+      applyTransform();
+    }, { passive: false });
+
+    // 平移
+    let panning = false, px = 0, py = 0;
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.node')) return;
+      if (state.pinned) unpin();
+      panning = true; px = e.clientX; py = e.clientY;
+      wrap.classList.add('grabbing');
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!panning) return;
+      state.tx += e.clientX - px;
+      state.ty += e.clientY - py;
+      px = e.clientX; py = e.clientY;
+      applyTransform();
+    });
+    window.addEventListener('pointerup', () => {
+      panning = false;
+      wrap.classList.remove('grabbing');
+    });
+  }
+
+  let dragNode = null;
+  function startDrag(n, e) {
+    dragNode = n;
+    n.fixed = true;
+    state.running = true;
+    state.alpha = Math.max(state.alpha, 0.35);
+    const move = (ev) => {
+      const p = toWorld(ev.clientX, ev.clientY);
+      n.x = p.x; n.y = p.y;
+      paint();
+    };
+    const up = () => {
+      dragNode = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (n.type !== 'center') { n.fixed = false; }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function toWorld(cx, cy) {
+    const rect = document.getElementById('stage').getBoundingClientRect();
+    return {
+      x: (cx - rect.left - state.tx) / state.scale,
+      y: (cy - rect.top - state.ty) / state.scale
+    };
+  }
+
+  function highlight(n) {
+    const active = new Set();
+    if (n) {
+      active.add(n.id);
+      state.links.forEach((l) => {
+        if (l.s === n.id) active.add(l.t);
+        if (l.t === n.id) active.add(l.s);
+      });
+    }
+    state.nodeEls.forEach((g) => {
+      const id = g.__n.id;
+      g.classList.toggle('dim', !!n && !active.has(id));
+      g.classList.toggle('lit', !!n && active.has(id));
+    });
+    state.linkEls.forEach((line) => {
+      const l = line.__l;
+      const on = !!n && (l.s === n.id || l.t === n.id);
+      line.classList.toggle('dim', !!n && !on);
+      line.classList.toggle('lit', on);
+    });
+  }
+
+  function showTip(n, e) {
+    tooltip = document.getElementById('tip');
+    fillTip(n);
+    tooltip.classList.add('on');
+    moveTip(e);
+  }
+
+  function fillTip(n) {
+    tooltip = tooltip || document.getElementById('tip');
+    if (n.type === 'center') {
+      tooltip.innerHTML = `<div class="tt-h">华为</div>
+        <div class="tt-sub">中国科技产业链的核心链主</div>
+        <div class="tt-row">以芯片（海思/昇腾/麒麟）、算力、鸿蒙、智能汽车、数字能源五大方向拉动国产供应链</div>`;
+    } else if (n.type === 'cat') {
+      const cnt = state.nodes.filter((x) => x.type === 'company' && x.cat === n.cat).length;
+      tooltip.innerHTML = `<div class="tt-h"><span class="dotc" style="background:${n.color}"></span>${n.name}</div>
+        <div class="tt-sub">华为链一级环节 · ${cnt} 家公司</div>`;
+    } else {
+      const subs = n.subs.length ? n.subs.join(' / ') : '—';
+      tooltip.innerHTML = `
+        <div class="tt-h"><span class="dotc" style="background:${n.color}"></span>${n.name}</div>
+        <div class="tt-sub">${subs}</div>
+        <div class="tt-lab">主营业务</div>
+        <div class="tt-row">${n.main || '—'}</div>
+        <div class="tt-lab">华为链逻辑</div>
+        <div class="tt-row">${n.logic || '—'}</div>
+        <div class="tt-meta">关联强度 ${n.rel}/10 · 归属 ${n.catCount || 1} 个环节${n.hb ? ' · 哈勃参股' : ''}</div>`;
+    }
+  }
+
+  function pinTip(n) {
+    tooltip = document.getElementById('tip');
+    fillTip(n);
+    tooltip.classList.add('on', 'pinned');
+    const p = nodeScreen(n);
+    placeTip(p.x, p.y, 18);
+  }
+
+  function unpin() {
+    state.pinned = null;
+    highlight(null);
+    hideTip();
+  }
+
+  function nodeScreen(n) {
+    const rect = document.getElementById('stage').getBoundingClientRect();
+    return {
+      x: n.x * state.scale + state.tx + rect.left,
+      y: n.y * state.scale + state.ty + rect.top
+    };
+  }
+
+  function placeTip(px, py, off) {
+    const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+    let x = px + off, y = py + off;
+    if (x + w > window.innerWidth - 12) x = px - w - off;
+    if (y + h > window.innerHeight - 12) y = py - h - off;
+    if (x < 12) x = 12;
+    if (y < 12) y = 12;
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  function moveTip(e) {
+    if (!tooltip) return;
+    const pad = 16;
+    const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+    let x = e.clientX + pad, y = e.clientY + pad;
+    if (x + w > window.innerWidth - 10) x = e.clientX - w - pad;
+    if (y + h > window.innerHeight - 10) y = e.clientY - h - pad;
+    tooltip.style.left = x + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  function hideTip() {
+    if (tooltip) tooltip.classList.remove('on');
+  }
+
+  // ---------- 筛选 ----------
+  function matchNode(n, q) {
+    const hay = (n.name + ' ' + (n.subs || []).join(' ') + ' ' + (n.main || '')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function applyFilter() {
+    const q = state.query.trim().toLowerCase();
+    const cat = state.catFilter;
+    state.nodeEls.forEach((g) => {
+      const n = g.__n;
+      let show = true;
+      if (cat && n.type === 'company' && n.cat !== cat) show = false;
+      if (q && n.type === 'company' && !matchNode(n, q)) show = false;
+      if (q && n.type !== 'company') show = true;
+      g.classList.toggle('hidden', !show);
+    });
+    state.linkEls.forEach((line) => {
+      const l = line.__l;
+      const s = state.nodes.find((x) => x.id === l.s);
+      const t = state.nodes.find((x) => x.id === l.t);
+      let show = true;
+      if (cat) {
+        if (t.type === 'company' && t.cat !== cat) show = false;
+        if (s.type === 'company' && s.cat !== cat) show = false;
+      }
+      if (q) {
+        if (t.type === 'company' && !matchNode(t, q)) show = false;
+      }
+      line.classList.toggle('hidden', !show);
+    });
+  }
+
+  // ---------- 导出 ----------
+  window.HWGraph = {
+    init(data) {
+      const g = buildGraph(data);
+      state.nodes = g.nodes;
+      state.links = g.links;
+      state.data = data;
+      render(data);
+      // 预热
+      for (let i = 0; i < 260; i++) tick();
+      state.alpha = 0.5;
+      state.running = true;
+      paint();
+      fitView();
+      window.addEventListener('resize', () => fitView());
+      loop();
+      buildLegend(data);
+      bindUI();
+      window.__declutter = declutter;
+      declutter(1);
+      return { nodes: state.nodes.length, links: state.links.length };
+    },
+    zoom(k) {
+      state.scale = Math.min(3.2, Math.max(0.28, state.scale * k));
+      applyTransform();
+    },
+    reset() { fitView(); if (window.__declutter) window.__declutter(+(document.getElementById('graph').getAttribute('data-lv')||1)); },
+    filterCat(c) { state.catFilter = c; applyFilter(); },
+    search(q) { state.query = q; applyFilter(); }
+  };
+
+  function buildLegend(data) {
+    const box = document.getElementById('legend');
+    box.innerHTML = '';
+    data.categories.forEach((c) => {
+      const b = document.createElement('button');
+      b.className = 'lg';
+      b.innerHTML = `<i style="background:${c.color}"></i>${c.name}<span>${c.companies.length}</span>`;
+      b.onclick = () => {
+        const on = b.classList.toggle('active');
+        document.querySelectorAll('.lg').forEach((x) => { if (x !== b) x.classList.remove('active'); });
+        window.HWGraph.filterCat(on ? c.id : null);
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function bindUI() {
+    const s = document.getElementById('search');
+    s.addEventListener('input', () => window.HWGraph.search(s.value));
+    document.getElementById('zin').onclick = () => window.HWGraph.zoom(1.25);
+    document.getElementById('zout').onclick = () => window.HWGraph.zoom(0.8);
+    document.getElementById('zreset').onclick = () => window.HWGraph.reset();
+  }
+})();
+
+</script>
+<script>
+(function(){
+  const info = window.HWGraph.init(HW_DATA);
+  document.getElementById('stat').textContent =
+    info.nodes + ' 个节点 · ' + info.links + ' 条连线 · ' + HW_DATA.categories.length + ' 个一级环节';
+
+  // 按缩放层级控制标签密度
+  const g = document.getElementById('graph');
+  const stage = document.getElementById('stage');
+  let raf = null;
+  function lv(){
+    const s = window.__scale || 1;
+    const v = s > 2.1 ? 3 : s > 1.35 ? 2 : 1;
+    if (g.getAttribute('data-lv') != v) {
+      g.setAttribute('data-lv', v);
+      if (window.__declutter) window.__declutter(v);
+    }
+    raf = null;
+  }
+  stage.addEventListener('wheel', () => { if(!raf) raf = requestAnimationFrame(lv); }, {passive:true});
+  lv();
+})();
+</script>
+</body>
+</html>

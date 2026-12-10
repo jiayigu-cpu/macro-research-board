@@ -224,7 +224,12 @@ const server = http.createServer((req, res) => {
   let file = path.join(PUB, p === '/' ? 'index.html' : decodeURIComponent(p));
   if (!file.startsWith(PUB)) { res.writeHead(403); return res.end('forbidden'); }
   fs.stat(file, (e, st) => {
-    if (e || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
+    // 目录请求（如 /chain/）落到目录内的 index.html，与静态托管行为一致
+    if (!e && st.isDirectory()) {
+      file = path.join(file, 'index.html');
+      try { st = fs.statSync(file); e = null; } catch (err) { e = err; }
+    }
+    if (e || !st || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': 'no-cache'
