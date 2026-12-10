@@ -43,6 +43,8 @@
 ├── package.json            只有 start/serve/fetch 三个脚本
 ├── Dockerfile              容器化（可选，未用于当前线上）
 ├── deploy/                 服务器部署套件（nginx + systemd 模板）
+├── public/chain/           华为产业链图谱独立页（/chain/，与看板共用一套视觉）
+├── tools/build_chain.py    图谱页的生成脚本（源文件 → public/chain/index.html）
 ├── .github/workflows/      定时抓数 + Pages 发布
 ├── README.md               完整技术文档（口径、数据源、部署细节）
 └── HANDOVER.md             本文件
@@ -273,3 +275,17 @@ curl -X POST "https://<域名>/api/refresh?force=1"
 > 6. `data.json` 只读，不要手改或重新格式化；
 > 7. 用 `cd public && python3 -m http.server 8080` 跑起来，截图确认效果再交给我；
 > 8. 交付时说明改了哪几个文件、每个文件改了什么、有没有碰计算层。
+
+---
+
+## 10. 华为产业链图谱页（`/chain/`）
+
+独立于看板的单页应用：375 节点 / 553 连线 / 13 个一级环节，力导向图 + 搜索 + 图例筛选。
+
+- 入口：看板顶栏「产业链图谱」按钮；页内左下角「宏观量化看板」返回。
+- 文件：`public/chain/index.html` 是**生成物**，不要手改——改 `tools/build_chain.py` 后重跑。
+- 生成：`python3 tools/build_chain.py [源 html] [输出 html]`；默认源取家目录下 `WorkBuddy/*/huawei-chain/index.html`，也可用 `HW_CHAIN_SRC` 指定。
+- 脚本逐条断言替换（字体、配色、皮肤层、13 环节色、窄屏规则），源文件换版会直接报错退出，不会产出半改造页面。
+- 与看板的一致性：`--bg:#050a12`、`--accent:#2fbdb0`、`--line:rgba(96,190,182,.14)`、系统字栈；13 个环节用统一 S/L 的色环，中心华为沿用 `--up` 红。
+- 服务端：`server.js` 已支持目录回落，`/chain/` 与 `/chain/index.html` 均可访问（Pages 同样）。
+- 改这一页不影响任何计算层与 `data.json`。
