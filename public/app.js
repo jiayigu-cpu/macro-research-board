@@ -1878,6 +1878,7 @@
     renderTop();
     renderTopCards();
     renderDimSummary();
+    renderDims();
     renderCycleSummary();
     renderPolicySummary();
     renderAssetSummary();
