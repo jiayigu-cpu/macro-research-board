@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资产配置落地 · 因子与权重</title>
+<link rel="stylesheet" href="../styles.css?v=6.3">
+</head>
+<body data-page="asset">
+
+<div class="top">
+  <div class="wrap topbar">
+    <div class="brand">
+      <b>资产配置落地 · 因子与权重</b>
+      <span>六因子 × 风险预算 × 风格 × ERP × 趋势保护 · 详情页</span>
+    </div>
+    <div class="tools">
+      <a class="btn ghost" href="../index.html" title="返回看板首页">← 返回看板</a>
+      <span class="meta">数据截至 <b id="asof">—</b></span>
+    </div>
+  </div>
+</div>
+
+<main class="wrap detail-main">
+
+  <section class="part" id="m4">
+    <div class="phead">
+      <div class="pno">04</div>
+      <div class="ptxt">
+        <h2>资产配置落地 · 因子与权重</h2>
+        <p>六因子给方向与强度，乘法规则给权重，趋势保护做最后一层校验。</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">4.1</span><h3>六因子暴露打分</h3>
+        <span class="bhint">点卡片看构造方式</span></div>
+      <div id="factors" class="facgrid"></div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">4.2</span><h3>股债商金风险预算</h3>
+        <span class="bhint">调整后权重 = 基准 × 2^资产得分</span></div>
+      <div class="panel"><div id="budget"></div></div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">4.3</span><h3>成长 / 价值</h3>
+        <span class="bhint">9 个子信号等权，缺失项不计入分母</span></div>
+      <div class="panel"><div id="style"></div></div>
+    </div>
+
+    <div class="duo">
+      <div class="block">
+        <div class="bhead"><span class="bno">4.4</span><h3>股债性价比 ERP</h3></div>
+        <div class="panel"><div id="erp"></div></div>
+      </div>
+      <div class="block">
+        <div class="bhead"><span class="bno">4.5</span><h3>趋势保护</h3></div>
+        <div class="panel"><div id="trend"></div></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-row"><span class="fk">口径说明</span><span id="foot-note">—</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="dtitle" id="d-title"></div>
+      <div class="dsub" id="d-sub"></div>
+    </div>
+    <button class="btn ghost" id="d-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</aside>
+
+<script src="../config.js?v=5.8"></script>
+<script src="../charts.js?v=3.4"></script>
+<script src="../live.js?v=3.4"></script>
+<script src="../app.js?v=7.5"></script>
+</body>
+</html>

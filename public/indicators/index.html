@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指标体系 · 六维双频</title>
+<link rel="stylesheet" href="../styles.css?v=6.3">
+</head>
+<body data-page="indicators">
+
+<div class="top">
+  <div class="wrap topbar">
+    <div class="brand">
+      <b>指标体系 · 六维双频</b>
+      <span>增长 / 通胀 / 流动性 / 财政 / 外部 / 政策 · 详情页</span>
+    </div>
+    <div class="tools">
+      <a class="btn ghost" href="../index.html" title="返回看板首页">← 返回看板</a>
+      <span class="meta">数据截至 <b id="asof">—</b></span>
+    </div>
+  </div>
+</div>
+
+<main class="wrap detail-main">
+
+  <section class="part" id="m1">
+    <div class="phead">
+      <div class="pno">01</div>
+      <div class="ptxt">
+        <h2>指标体系 · 六维双频</h2>
+        <p>六维骨架：增长、通胀、流动性、财政、外部、政策。每维两层——<b>正式数据</b>定方向、<b>高频数据</b>定节奏，每个指标标注领先性与传导链位置。</p>
+      </div>
+    </div>
+    <div class="dimstrip" id="dimstrip"></div>
+    <div class="dimgrid" id="dims"></div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-row"><span class="fk">数据来源</span><span id="foot-src">—</span></div>
+    <div class="foot-row"><span class="fk">口径说明</span><span id="foot-note">—</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="dtitle" id="d-title"></div>
+      <div class="dsub" id="d-sub"></div>
+    </div>
+    <button class="btn ghost" id="d-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</aside>
+
+<script src="../config.js?v=5.8"></script>
+<script src="../charts.js?v=3.4"></script>
+<script src="../live.js?v=3.4"></script>
+<script src="../app.js?v=7.5"></script>
+</body>
+</html>

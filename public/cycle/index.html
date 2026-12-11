@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周期定位 · 卦限与库存</title>
+<link rel="stylesheet" href="../styles.css?v=6.3">
+</head>
+<body data-page="cycle">
+
+<div class="top">
+  <div class="wrap topbar">
+    <div class="brand">
+      <b>周期定位 · 卦限与库存</b>
+      <span>三轴卦限 × 库存周期 × 四周期嵌套 · 详情页</span>
+    </div>
+    <div class="tools">
+      <a class="btn ghost" href="../index.html" title="返回看板首页">← 返回看板</a>
+      <span class="meta">数据截至 <b id="asof">—</b></span>
+    </div>
+  </div>
+</div>
+
+<main class="wrap detail-main">
+
+  <section class="part" id="m2">
+    <div class="phead">
+      <div class="pno">02</div>
+      <div class="ptxt">
+        <h2>周期定位 · 卦限与库存</h2>
+        <p>三轴（增长 / 通胀 / 流动性）合成八分象限，叠加库存周期四阶段；长周期只作背景，不参与判定。</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">2.1</span><h3>三维卦限</h3>
+        <span class="bhint">拖动旋转；点击当前区块看判定依据</span></div>
+      <div class="duo duo-wide">
+        <div class="panel"><div class="ptitle">卦限立方体</div><div id="oct-cube" class="octwrap"></div></div>
+        <div class="panel"><div class="ptitle">当前定位</div><div id="oct-read"></div></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">2.2</span><h3>库存周期</h3>
+        <span class="bhint">需求 × 库存 两个方向定四阶段</span></div>
+      <div class="panel"><div id="kitchin"></div></div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">2.3</span><h3>四周期嵌套</h3>
+        <span class="bhint">结构性背景参考，不参与任何结论判定</span></div>
+      <div class="panel"><div id="cycles"></div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-row"><span class="fk">口径说明</span><span id="foot-note">—</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="dtitle" id="d-title"></div>
+      <div class="dsub" id="d-sub"></div>
+    </div>
+    <button class="btn ghost" id="d-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</aside>
+
+<script src="../config.js?v=5.8"></script>
+<script src="../charts.js?v=3.4"></script>
+<script src="../live.js?v=3.4"></script>
+<script src="../app.js?v=7.5"></script>
+</body>
+</html>

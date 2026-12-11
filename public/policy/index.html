@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>政策互动 · 强度与工具箱</title>
+<link rel="stylesheet" href="../styles.css?v=6.3">
+</head>
+<body data-page="policy">
+
+<div class="top">
+  <div class="wrap topbar">
+    <div class="brand">
+      <b>政策互动 · 强度与工具箱</b>
+      <span>政策强度指数 × 工具箱 × 日历 × 传导链 · 详情页</span>
+    </div>
+    <div class="tools">
+      <a class="btn ghost" href="../index.html" title="返回看板首页">← 返回看板</a>
+      <span class="meta">数据截至 <b id="asof">—</b></span>
+    </div>
+  </div>
+</div>
+
+<main class="wrap detail-main">
+
+  <section class="part" id="m3">
+    <div class="phead">
+      <div class="pno">03</div>
+      <div class="ptxt">
+        <h2>政策互动 · 强度与工具箱</h2>
+        <p>唯一动态件是政策强度指数；工具箱、日历、传导链是人工维护的静态结构，重要会议后更新。</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">3.1</span><h3>政策强度指数</h3>
+        <span class="bhint">分位越高＝政策组合越强</span></div>
+      <div class="duo">
+        <div class="panel"><div class="ptitle">近 24 个月指数</div><div class="chart-body lg" id="pol-chart"></div></div>
+        <div class="panel"><div class="ptitle">读数与配方</div><div id="pol-read"></div></div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">3.2</span><h3>政策工具箱</h3>
+        <span class="bhint" id="tool-note">人工维护</span></div>
+      <div id="toolbox" class="toolgrid"></div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">3.3</span><h3>宏观日历</h3>
+        <span class="bhint" id="cal-note">排期为惯例区间，以官方公告为准</span></div>
+      <div class="panel"><div id="calendar"></div></div>
+    </div>
+
+    <div class="block">
+      <div class="bhead"><span class="bno">3.4</span><h3>政策 → 信用 → 实体 → 资产</h3>
+        <span class="bhint">典型传导时滞 3–6 个月</span></div>
+      <div class="panel"><div id="chain"></div></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-row"><span class="fk">口径说明</span><span id="foot-note">—</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="dtitle" id="d-title"></div>
+      <div class="dsub" id="d-sub"></div>
+    </div>
+    <button class="btn ghost" id="d-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</aside>
+
+<script src="../config.js?v=5.8"></script>
+<script src="../charts.js?v=3.4"></script>
+<script src="../live.js?v=3.4"></script>
+<script src="../app.js?v=7.5"></script>
+</body>
+</html>

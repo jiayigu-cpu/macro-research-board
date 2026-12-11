@@ -57,6 +57,12 @@
 
   /* ---------------- 数据加载 ---------------- */
   let DATA_SRC = null;
+  /* 根路径前缀：首页为 ''，详情页（/sector/、/autonomy/、/macro/、/policy/、/asset/）为 '../'。
+     详情页通过 <body data-page="..."> 标记，据此回退到站点根目录取数据与静态快照。 */
+  const BASE = (function () {
+    const p = document.body.getAttribute('data-page');
+    return p ? '../' : '';
+  })();
   function loadJSON(url, opts) {
     return fetch(url, opts).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -68,12 +74,12 @@
     const opt = { cache: bust ? 'no-store' : 'no-cache' };
     if (DATA_SRC !== 'static') {
       try {
-        const d = await loadJSON('api/dashboard' + q, opt);
+        const d = await loadJSON(BASE + 'api/dashboard' + q, opt);
         DATA_SRC = 'api';
         return d;
       } catch (e) { /* 静态托管时回退快照 */ }
     }
-    const d = await loadJSON('data.json' + q, opt);
+    const d = await loadJSON(BASE + 'data.json' + q, opt);
     DATA_SRC = 'static';
     return d;
   }
@@ -138,8 +144,10 @@
   /* ---------------- 顶栏 ---------------- */
   function renderTop() {
     const a = DATA.asof || {};
-    $('#asof').textContent = a.trade_date || (DATA.updated_at || '').slice(0, 10);
-    $('#upd').textContent = (DATA.updated_at || '').slice(5, 16);
+    const asof = $('#asof');
+    if (asof) asof.textContent = a.trade_date || (DATA.updated_at || '').slice(0, 10);
+    const upd = $('#upd');
+    if (upd) upd.textContent = (DATA.updated_at || '').slice(5, 16);
   }
 
   /* ---------------- 行业分组与阶段 ---------------- */
@@ -184,6 +192,8 @@
      ============================================================ */
   function renderTopCards() {
     const box = $('#topcards');
+    if (!box) return;
+    box.innerHTML = '';
     const mv = MV();
     if (!mv.available) {
       box.innerHTML = '<article class="v3card mid"><div class="v3top"><span class="v3no">结论</span></div>' +
@@ -268,13 +278,134 @@
         metric('观察池', vbWatch.length + ' 个', '单方信号，不绑仓位') +
         metric('仅事件', vbTrade.length + ' 个', '单独风险预算') +
       '</div>' +
-      '<div class="v3foot">点击看双引擎裁决链与拥挤度</div>';
+      autoBriefHTML() +
+      '<div class="v3foot">点击看双引擎裁决链与拥挤度 · 国产替代一行看策略结论</div>';
     bindCard(c3, function () { industryCardDrawer(); });
+    // 国产替代摘要块是独立入口：拦住冒泡，避免误开行业抽屉
+    const ac = c3.querySelector('[data-auto]');
+    if (ac) {
+      const openAuto = function (e) { e.stopPropagation(); e.preventDefault(); autoDrawer(); };
+      ac.addEventListener('click', openAuto);
+      ac.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') openAuto(e); });
+    }
     box.appendChild(c3);
   }
 
   function metric(k, v, sub) {
     return '<div class="cm"><em>' + k + '</em><b>' + (v || '—') + '</b><i>' + (sub || '') + '</i></div>';
+  }
+
+  /* ============================================================
+     首页 01-04 模块结论卡：每模块一张卡，详情全跳转全幅页
+     ============================================================ */
+  /* 通用结论卡：一行结论 + 数个指标 + 「查看详情」跳转链接 */
+  function sumCard(no, title, badge, headline, text, metrics, href) {
+    const badgeCls = (badge && badge.tone) ? badge.tone : 'mid';
+    return '<a class="sumcard" href="' + href + '">' +
+      '<div class="sum-top"><span class="sum-no">' + no + '</span>' +
+      (badge ? '<span class="sum-badge ' + badgeCls + '">' + esc(badge.txt) + '</span>' : '') + '</div>' +
+      '<div class="sum-name">' + title + '</div>' +
+      (headline ? '<div class="sum-head">' + headline + '</div>' : '') +
+      (text ? '<div class="sum-text">' + text + '</div>' : '') +
+      (metrics ? '<div class="sum-metrics">' + metrics + '</div>' : '') +
+      '<div class="sum-go">查看详情 →</div></a>';
+  }
+
+  function renderDimSummary() {
+    const box = $('#dimsummary');
+    if (!box) return;
+    if (!DATA) return;
+    const dims = DATA.dims || {};
+    const mv = MV();
+    // 六维方向标签，复用 dimState
+    const states = DIMS.map(function (d) {
+      const st = dimState(d.k);
+      return { k: d.k, name: d.name, label: st.label || '待定', tone: st.tone || 'mid' };
+    });
+    const tone = function (up, flat) { return flat ? 'mid' : (up ? 'pos' : 'neg'); };
+    const chips = states.map(function (s) {
+      return '<span class="sumchip ' + s.tone + '"><em>' + s.name + '</em><b>' + esc(s.label) + '</b></span>';
+    }).join('');
+    // 关键读数：增长（工业增加值/PMI）、通胀（CPI/PPI）、流动性（DR007）
+    const ax = mv.axes || {};
+    const ind = mv.indicators || {};
+    const readRow = function (k, name, idx) {
+      const v = ind[k];
+      if (!v || isNil(v.value)) return '<span class="sum-mv"><em>' + name + '</em><b>—</b></span>';
+      return '<span class="sum-mv"><em>' + name + '</em><b>' + n(v.value, 1) + (v.unit || '') + '</b></span>';
+    };
+    const headline = (mv.state || {}).headline || '';
+    box.innerHTML = sumCard('01', '指标体系', { txt: '六维 · 双频', tone: 'mid' },
+      headline || '增长 / 通胀 / 流动性 / 财政 / 外部 / 政策',
+      '正式数据定方向、高频数据定节奏，每个指标标注领先性与传导链位置。',
+      '<div class="sum-chips">' + chips + '</div>',
+      'indicators/index.html');
+  }
+
+  function renderCycleSummary() {
+    const box = $('#cyclesummary');
+    if (!box) return;
+    if (!DATA) return;
+    const mv = MV();
+    const oct = mv.octant || {}, inv = mv.inventory || {}, pos = mv.position || {};
+    const tone = oct.tone || 'mid';
+    const metrics = [
+      '<span class="sum-mv"><em>卦限</em><b>' + esc(oct.name || '待定') + '</b></span>',
+      '<span class="sum-mv"><em>库存</em><b>' + esc(inv.stage || '待定') + (inv.months_in ? ' · ' + inv.months_in + '月' : '') + '</b></span>',
+      '<span class="sum-mv"><em>总仓位</em><b>' + (pos.available && pos.label ? pos.label : '—') + '</b></span>'
+    ].join('');
+    box.innerHTML = sumCard('02', '周期定位',
+      { txt: oct.name || '待定', tone: tone },
+      (mv.state || {}).headline || oct.headline || '',
+      esc(oct.meaning || '') + (inv.stage ? '　库存处在「' + esc(inv.stage) + '」阶段。' : ''),
+      '<div class="sum-metrics">' + metrics + '</div>',
+      'cycle/index.html');
+  }
+
+  function renderPolicySummary() {
+    const box = $('#policysummary');
+    if (!box) return;
+    if (!DATA) return;
+    const p = MV().policy || {};
+    const badgeTone = p.status === 'stopped' ? 'neg' : p.percentile > 0.7 ? 'pos' : p.percentile > 0.3 ? 'mid' : 'neg';
+    let headline, text;
+    if (!p.available) {
+      headline = '政策强度数据待接入';
+      text = esc(p.note || '');
+    } else if (p.status === 'stopped') {
+      headline = '本期不作定量判定';
+      text = esc(p.degraded_reason || '证据不足，仅作背景参考');
+    } else {
+      headline = '政策强度 ' + pct(p.percentile) + ' 分位';
+      text = '指数 ' + n(p.index, 2) + ' · 直接数据覆盖 ' + pct(p.direct_coverage) + (p.asof ? ' · 截至 ' + esc(p.asof) : '');
+    }
+    box.innerHTML = sumCard('03', '政策互动',
+      { txt: p.status === 'stopped' ? '证据不足' : (p.available ? pct(p.percentile) + ' 分位' : '待接入'), tone: badgeTone },
+      headline, text, null, 'policy/index.html');
+  }
+
+  function renderAssetSummary() {
+    const box = $('#assetsummary');
+    if (!box) return;
+    if (!DATA) return;
+    const mv = MV();
+    const bud = mv.budget || {}, st = mv.style || {};
+    let headline, text, metrics;
+    if (bud.available) {
+      headline = '宏观总仓位 ' + bud.total_pct + '%　·　风险资产执行 ' + bud.risk_exec_pct + '%';
+      text = '现金及未执行 ' + bud.cash_pct + '%' + (st.available ? '　·　风格 ' + esc(st.label || '') + '（' + n(st.score, 2) + '）' : '');
+      metrics = (bud.rows || []).slice(0, 4).map(function (r) {
+        return '<span class="sum-mv"><em>' + r.asset + '</em><b>' + r.exec_w.toFixed(1) + '%</b></span>';
+      }).join('');
+    } else {
+      headline = '资产目标权重待接入';
+      text = esc(bud.note || '');
+      metrics = null;
+    }
+    box.innerHTML = sumCard('04', '资产配置落地',
+      { txt: bud.available ? (bud.total_pct + '%') : '待接入', tone: bud.available ? 'pos' : 'mid' },
+      headline, text, metrics ? '<div class="sum-metrics">' + metrics + '</div>' : null,
+      'asset/index.html');
   }
 
   /* ---- 卡 1 抽屉 ---- */
@@ -367,6 +498,255 @@
   }
 
   /* ============================================================
+     国产替代择时（概览卡 03 摘要 + 模块 5.6 详细展开）
+     数据：autonomy.json —— 由国产替代因子模型产出，本页只读、不改算
+     ============================================================ */
+  let AUTO = null;
+
+  function p1(v) { return isNil(v) ? '—' : (Number(v) * 100).toFixed(1) + '%'; }
+  function pp(v) { return isNil(v) ? '—' : Math.round(Number(v) * 100) + 'pp'; }
+  function f2(v) { return isNil(v) ? '—' : Number(v).toFixed(2); }
+  function gv(v) { return isNil(v) ? '—' : Number(v).toFixed(2); }
+  function sx2(v) { return isNil(v) ? '—' : (Number(v) > 0 ? '+' : '') + Number(v).toFixed(2) + '%'; }
+
+  async function loadAuto() {
+    try {
+      AUTO = await loadJSON(BASE + 'autonomy.json?t=' + Math.floor(Date.now() / 60000), { cache: 'no-cache' });
+    } catch (e) { AUTO = null; }
+    if (DATA) { renderTopCards(); }
+    renderAutoFramework();
+    renderAutoCards();
+  }
+
+  /* 概览卡 03 里的国产替代摘要：只放结论与三个数，细节留给模块 06 */
+  function autoBriefHTML() {
+    if (!AUTO) {
+      return '<div class="autocall"><div class="ac-h"><b>国产替代</b><span>载入中</span></div>' +
+        '<div class="ac-b">模型快照读取中，稍后自动出现。</div></div>';
+    }
+    const d = AUTO.D || {}, ex = AUTO.exposure || {}, es = AUTO.event_study || {};
+    const lastEra = (es.by_era || []).slice(-1)[0] || {};
+    return '<div class="autocall" data-auto="1" role="button" tabindex="0" aria-label="国产替代事件驱动信号源详情">' +
+      '<div class="ac-h"><b>国产替代</b><span>事件驱动 · 监控</span></div>' +
+      '<div class="ac-b">风险覆盖 D 闸门 <b>' + gv(d.gate) + '</b>（合同负债/TTM ' + p1(d.ratio) + '）；' +
+        '最近事件窗 <b>' + (lastEra.era || '—') + '</b> 主题−非主题 <b>' + sx2(lastEra.h20_mean) + '</b>（n=' + (lastEra.h20_n || 0) + '）。</div>' +
+      '<div class="ac-nums">' +
+        '<i><em>D 闸门</em>' + gv(d.gate) + '</i>' +
+        '<i><em>主题价差</em>' + p1(ex.theme_spread_monthly) + '/月</i>' +
+        '<i><em>纯度价差</em>' + p1(ex.purity_spread_monthly) + '/月</i>' +
+      '</div></div>';
+  }
+
+  /* ---- 首页 05 双命中行业 + 两张策略卡 ---- */
+  function renderDoubleHit() {
+    const box = $('#dblhit');
+    if (!box) return;
+    const sp = industrySplit();
+    const vb = MV().industry_verdict || {};
+    const hit = vb.executable || [];
+    const names = hit.length ? hit.map(function (i) { return i.name; })
+      : sp.dbl.map(function (i) { return i.name; });
+    if (!names.length) {
+      box.innerHTML = '<div class="pend">本期没有两套引擎同时命中的行业；单方信号不绑仓位。</div>';
+      return;
+    }
+    const chips = names.map(function (n) {
+      return '<span class="dblchip">' + esc(n) + '</span>';
+    }).join('');
+    box.innerHTML =
+      '<div class="dblhit-h"><b>' + names.length + '</b> 个行业被两套引擎同时命中' +
+      '<span class="dblhit-sub">事件库 × 阶段映射交叉确认</span></div>' +
+      '<div class="dblhit-chips">' + chips + '</div>' +
+      '<div class="dblhit-foot">完整裁决链、事件表与拥挤度 → <a class="lnk" href="sector/index.html">查看行业择时详情</a></div>';
+  }
+
+  function renderStrategyCards() {
+    const box = $('#stratgrid');
+    if (!box) return;
+    const vb = MV().industry_verdict || {};
+    const cnt = vb.counts || {};
+    const card = function (no, name, tag, desc, meta) {
+      return '<a class="stratcard" href="sector/index.html">' +
+        '<div class="sc-top"><span class="sc-no">' + no + '</span><span class="sc-tag">' + tag + '</span></div>' +
+        '<div class="sc-name">' + name + '</div>' +
+        '<div class="sc-desc">' + desc + '</div>' +
+        '<div class="sc-meta">' + meta + '</div>' +
+        '<div class="sc-go">查看详情 →</div></a>';
+    };
+    box.innerHTML =
+      card('A', '广发式事件库', '事件驱动',
+        '本月有事件触发的行业清单，按 IR 有效性与拥挤度排序。',
+        '本月触发 ' + (cnt.triggered || 0) + ' 个行业') +
+      card('B', '东财式阶段映射', '阶段映射',
+        '卦限 → 库存阶段 → 推荐行业组，宏观自上而下给候选池。',
+        '当前阶段覆盖 ' + (vb.pool_size || 0) + ' 个行业') +
+      '<div class="stratfoot">两套引擎交叉确认的可执行行业见上方「双命中行业」。</div>';
+  }
+
+  /* ---- 首页 06 国产替代：框架定性 + 三张小卡 ---- */
+  function renderAutoFramework() {
+    const box = $('#auto-fw');
+    if (!box) return;
+    if (!AUTO) { box.innerHTML = '<div class="pend">国产替代模型快照待接入（autonomy.json）</div>'; return; }
+    const d = AUTO.D || {};
+    box.innerHTML =
+      '<div class="fwinline"><span class="fw-badge">监控 · 非择时</span>' +
+      '<span class="fw-txt">风险覆盖（D 闸门）+ 事件驱动（A2）+ 敞口监控（theme/exposure）。' +
+      '横截面视角，不产出月度调仓信号。当前 D 闸门 g_D = <b>' + gv(d.gate) + '</b>（合同负债/TTM ' + p1(d.ratio) + '）。</span></div>' +
+      '<div class="fwinline fw-muted">三块分工各司其职：D 闸门管尾部风险、A2 事件管横截面机会、theme/exposure 管组合敞口。详细口径与历史读数见全幅页。</div>';
+  }
+
+  function renderAutoCards() {
+    const box = $('#autogrid');
+    if (!box) return;
+    if (!AUTO) { box.innerHTML = '<div class="pend">国产替代模型快照待接入（autonomy.json）</div>'; return; }
+    const d = AUTO.D || {}, ex = AUTO.exposure || {}, es = AUTO.event_study || {};
+    const lastEra = (es.by_era || []).slice(-1)[0] || {};
+    const card = function (no, name, tag, desc, meta) {
+      return '<a class="stratcard" href="autonomy/index.html">' +
+        '<div class="sc-top"><span class="sc-no">' + no + '</span><span class="sc-tag">' + tag + '</span></div>' +
+        '<div class="sc-name">' + name + '</div>' +
+        '<div class="sc-desc">' + desc + '</div>' +
+        '<div class="sc-meta">' + meta + '</div>' +
+        '<div class="sc-go">查看详情 →</div></a>';
+    };
+    box.innerHTML =
+      card('D', '风险覆盖 · D 闸门', '尾部风险',
+        '合同负债 ÷ TTM 收入，5 家公司中位数，季频、按披露日 PIT。',
+        'g_D = ' + gv(d.gate) + ' · 比值 ' + p1(d.ratio)) +
+      card('A2', '事件驱动 · A2 事件研究', '横截面',
+        '事件后 20 日主题股相对非主题的超额，分四段时代读数。',
+        '最近段 ' + (lastEra.era || '—') + ' ' + sx2(lastEra.h20_mean) + '（n=' + (lastEra.h20_n || 0) + '）') +
+      card('EX', '敞口监控 · theme/exposure', '敞口',
+        '主题敞口与纯度的月度读数，指导用宽基/ETF 表达主题。',
+        '主题价差 ' + p1(ex.theme_spread_monthly) + '/月 vs 纯度 ' + p1(ex.purity_spread_monthly));
+  }
+
+  /* ---- 国产替代：从卡片跳转到全幅详情页（不再用侧栏） ---- */
+  function autoDrawer() {
+    location.href = 'autonomy/index.html';
+  }
+
+  /* ---- 国产替代全幅详情页（/autonomy/）的完整渲染 ---- */
+  function renderAutoDetail() {
+    const box = $('#auto-detail');
+    if (!box) return;
+    if (!AUTO) { box.innerHTML = '<div class="pend">国产替代模型快照待接入（autonomy.json）</div>'; return; }
+    const v = AUTO.verdict || {}, d = AUTO.D || {}, es = AUTO.event_study || {};
+    const ex = AUTO.exposure || {}, c = AUTO.C || {}, c3 = AUTO.C3 || {};
+    const bt = AUTO.backtest || {};
+
+    /* 1) 框架定性与终止说明 */
+    const opts = (v.options || []).map(function (o) {
+      return '<tr><td>' + esc(o.name) + '</td><td class="num">n=' + o.n + '</td>' +
+        '<td class="num">' + f2(o.ic) + '</td><td class="num">' + f2(o.ci_lo) + ' ~ ' + f2(o.ci_hi) + '</td>' +
+        '<td class="num">' + f2(o.mde) + '</td></tr>';
+    }).join('');
+    const fwBlock =
+      '<div class="autobox"><div class="ab-h">框架定性<em>风险覆盖 + 事件驱动信号源</em></div>' +
+      '<div class="dheadline mid">' + esc(AUTO.framework_note || AUTO.exec_block || '') + '</div>' +
+      '<p class="dtext">三个设计选项（' + (v.stop_rule || '') + '）95% 置信区间全部含 0：既不能证明有效，也不能证明无效。' +
+      '在现有 ' + ((v.base_ic || {}).n || 0) + ' 个月样本上，任何 |IC| &lt; ' + f2((v.base_ic || {}).mde) + ' 的效应都不可检出。</p>' +
+      '<div class="table-wrap"><table class="tbl"><thead><tr><th>设计选项</th><th class="num">n</th>' +
+      '<th class="num">IC</th><th class="num">95% CI</th><th class="num">MDE</th></tr></thead><tbody>' + opts + '</tbody></table></div>' +
+      '<div class="autolegend">结论是「未能证明月度择时信号有效」，不是「证明了它无效」；两者必须分开表述。</div></div>';
+
+    /* 2) D 闸门风险覆盖 */
+    const disp = (d.dispersion || []).map(function (x) {
+      const up = (x.chg || 0) > 0;
+      return '<div class="abar"><div class="ab-l">' + esc(x.company) + '</div>' +
+        '<div class="ab-t"><div class="ab-f ' + (up ? 'up' : 'dn') + '" style="left:50%;width:' +
+        Math.min(50, Math.abs(x.chg || 0) * 100) + '%' + (up ? '' : ';margin-left:-' +
+          Math.min(50, Math.abs(x.chg || 0) * 100) + '%') + '"></div></div>' +
+        '<div class="ab-v">' + (up ? '+' : '') + f2((x.chg || 0) * 100) + '%</div></div>';
+    }).join('');
+    const cv = (d.curve || []).filter(function (x) { return x.ratio != null; });
+    let curve = '';
+    if (cv.length > 2) {
+      const W = 660, H = 132, PL = 34, PR = 8, PT = 10, PB = 18;
+      const ymax = Math.max(0.25, Math.max.apply(null, cv.map(function (x) { return x.ratio; })) * 1.05);
+      const X = function (i) { return PL + i / (cv.length - 1) * (W - PL - PR); };
+      const Y = function (vv) { return PT + (1 - vv / ymax) * (H - PT - PB); };
+      const path = cv.map(function (x, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.ratio).toFixed(1); }).join(' ');
+      const area = path + ' L' + X(cv.length - 1).toFixed(1) + ' ' + Y(0) + ' L' + X(0).toFixed(1) + ' ' + Y(0) + ' Z';
+      const thr = Y(0.25).toFixed(1);
+      const ticks = [0, ymax / 2, ymax].map(function (vv) {
+        return '<line class="cl-axis" x1="' + PL + '" y1="' + Y(vv).toFixed(1) + '" x2="' + (W - PR) + '" y2="' + Y(vv).toFixed(1) + '"/>' +
+          '<text class="cl-lab" x="' + (PL - 6) + '" y="' + (Y(vv) + 3).toFixed(1) + '" text-anchor="end">' + (vv * 100).toFixed(0) + '%</text>';
+      }).join('');
+      const xl = [0, Math.floor(cv.length / 2), cv.length - 1].map(function (i) {
+        return '<text class="cl-lab" x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + (i === 0 ? 'start' : i === cv.length - 1 ? 'end' : 'middle') + '">' + esc(cv[i].date.slice(0, 7)) + '</text>';
+      }).join('');
+      curve = '<div class="acurve"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="D 闸门比值历史曲线">' + ticks +
+        '<line class="cl-thr" x1="' + PL + '" y1="' + thr + '" x2="' + (W - PR) + '" y2="' + thr + '"/>' +
+        '<path class="cl-area" d="' + area + '"/><path class="cl-line" d="' + path + '"/>' +
+        '<circle class="cl-pt" cx="' + X(cv.length - 1).toFixed(1) + '" cy="' + Y(cv[cv.length - 1].ratio).toFixed(1) + '" r="3"/>' + xl + '</svg></div>';
+    }
+    const dBlock =
+      '<div class="autobox"><div class="ab-h">风险覆盖 · D 闸门<em>' + esc(d.rule || '') + '</em></div>' +
+      '<div class="dheadline ' + (d.gate < 0.8 ? 'neg' : 'mid') + '">合同负债 / TTM 收入 ' + p1(d.ratio) +
+      '（上期 ' + p1(d.prev) + '，Δ ' + f2((d.delta || 0) * 100) + 'pp）→ g_D = ' + gv(d.gate) + '</div>' +
+      '<p class="dtext">' + (d.measured ? '基于 ' + (d.n_obs || 0) + ' 期实测观测' : '锚点不足，按最保守档强制') +
+      (d.stale ? '；当期公告滞后，触发陈旧档' : '') + '。分子为 5 家公司合同负债，分母为 TTM 收入；D 闸门只做尾部风险覆盖，不用于择时。</p>' +
+      '<div class="abars">' + (disp || '<div class="pend">分散度待接入</div>') + '</div>' +
+      (curve ? curve : '') +
+      '<div class="autolegend">失职记账：主题组 3 个月内回撤 &gt; 15% 且当时 g_D = 1.00 → 记一次失职；累计 2 次 → D 退役。</div></div>';
+
+    /* 3) A2 事件驱动 */
+    const eras = (es.by_era || []).map(function (e) {
+      return '<tr><td>' + esc(e.era) + '</td><td class="num">' + e.n_events + '</td>' +
+        '<td class="num">' + e.h20_n + '</td><td class="num ' + (e.h20_mean > 0 ? 'up' : e.h20_mean < 0 ? 'down' : '') + '">' + sx2(e.h20_mean) + '</td>' +
+        '<td class="num">' + Math.round(e.h20_hit * 100) + '%</td></tr>';
+    }).join('');
+    const a2Block =
+      '<div class="autobox"><div class="ab-h">事件驱动 · A2 事件研究<em>事件后 20 交易日横截面机会，不月度择时</em></div>' +
+      '<div class="dheadline pos">最近一段（2025–2026 规则重构）事件窗主题−非主题 ' + sx2(((es.by_era || []).slice(-1)[0] || {}).h20_mean) + '（n=' + (((es.by_era || []).slice(-1)[0] || {}).h20_n || 0) + '）</div>' +
+      '<p class="dtext">全样本 h20 均值 ' + sx2((ex.event_h20_all || {}).mean) + '（n=' + ((ex.event_h20_all || {}).n || 0) + '）。横截面机会 ≠ 月度方向性——正读数与月度 IC 转负并不矛盾。</p>' +
+      '<div class="table-wrap"><table class="tbl"><thead><tr><th>时代</th><th class="num">事件数</th>' +
+      '<th class="num">h20 样本</th><th class="num">h20 均值</th><th class="num">命中率</th></tr></thead><tbody>' + eras + '</tbody></table></div>' +
+      '<div class="autolegend">事件窗内主题股相对非主题收益，不做显著性（窗口重叠、同年多事件高度相关）。</div></div>';
+
+    /* 4) 敞口监控 */
+    const tiers = ex.tiers || {};
+    const exBlock =
+      '<div class="autobox"><div class="ab-h">敞口监控 · theme / exposure<em>回答「暴露多深」，不做权重倾斜</em></div>' +
+      '<div class="vnums">' +
+        '<div class="vnum"><b>' + (tiers['1.0'] || 0) + '</b><span>exposure 1.0 直接替代</span></div>' +
+        '<div class="vnum"><b>' + (tiers['0.5'] || 0) + '</b><span>exposure 0.5 代工·间接</span></div>' +
+        '<div class="vnum"><b>' + (tiers['0.0'] || 0) + '</b><span>exposure 0.0 其余</span></div>' +
+        '<div class="vnum alt"><b>' + p1(ex.w_hi_share_of_theme) + '</b><span>高纯度组占主题池</span></div>' +
+      '</div>' +
+      '<div class="dheadline pos">主题/非主题价差 ' + p1(ex.theme_spread_monthly) + '/月 vs 池内纯度价差 ' + p1(ex.purity_spread_monthly) + '/月</div>' +
+      '<p class="dtext">主题超额主要在「进不进主题」这条边界，不在「门内站哪」。对配置实践的含义：<b>主题敞口用低成本宽基/ETF 表达即可，个股精选在这条主题上没有证实的增量。</b></p>' +
+      '<div class="autolegend">theme 逐年 as-of（替代相关收入占比 ≥50%）；exposure 静态三档 137 只全量。</div></div>';
+
+    /* 5) 进度斜率 C（数据资产，保留展示） */
+    const cLegs = (c.legs || []).map(function (l) {
+      const live = l.basis === 'slope' || l.basis === 'level';
+      return '<tr><td>' + esc(l.label) + '</td><td>' + (live ? '实测' : '待交数') + '</td>' +
+        '<td class="num">' + gv(l.weight) + '</td><td class="num">' + (isNil(l.signal) ? '—' : f2(l.signal)) + '</td>' +
+        '<td>' + esc(l.basis === 'slope' && l.from && l.to
+          ? l.from[0] + ' ' + p1(l.from[1]) + ' → ' + l.to[0] + ' ' + p1(l.to[1])
+          : (l.note || l.reason || '—')) + '</td></tr>';
+    }).join('');
+    const cBlock =
+      '<div class="autobox"><div class="ab-h">进度斜率 C<em>数据资产，不再作为择时输入</em></div>' +
+      '<div class="table-wrap"><table class="tbl"><thead><tr><th>腿</th><th>状态</th>' +
+      '<th class="num">权重</th><th class="num">信号</th><th>依据</th></tr></thead><tbody>' + cLegs + '</tbody></table></div>' +
+      '<div class="autolegend">C3 中池国产化率（口径 ' + esc(c3.caliber || '') + '）：' + (c3.n_points || 0) + ' 个季度点，可用斜率 ' + (c3.n_tail || 0) + ' 个。</div></div>';
+
+    /* 6) 口径与局限 */
+    const limBlock =
+      '<div class="autobox"><div class="ab-h">口径与局限<em>读之前先看</em></div>' +
+      '<ol class="dsteps">' + (AUTO.limits || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+      '<div class="autolegend">数据来源：' + Object.keys(AUTO.sources || {}).map(function (k) { return k + ' = ' + AUTO.sources[k]; }).join('；') +
+      '　模型版本 ' + esc(AUTO.schema || '') + '</div></div>';
+
+    box.innerHTML = '<div class="autostack">' + fwBlock + dBlock + a2Block + exBlock + cBlock + limBlock + '</div>';
+  }
+
+
+  /* ============================================================
      模块 1 指标体系
      ============================================================ */
   const DIMS = [
@@ -449,7 +829,8 @@
 
   function renderDims() {
     const dims = DATA.dims || {};
-    $('#dimstrip').innerHTML = DIMS.map(function (d) {
+    const strip = $('#dimstrip');
+    if (strip) strip.innerHTML = DIMS.map(function (d) {
       const st = dimState(d.k);
       return '<div class="dchip ' + (st.tone || 'mid') + '"><em>' + d.name + '</em><b>' + (st.label || '待定') + '</b><span>' + (st.note || '—') + '</span></div>';
     }).join('');
@@ -797,14 +1178,16 @@
 
   function renderOctRead() {
     const mv = MV(), ax = mv.axes || {}, oct = mv.octant || {};
-    if (!mv.available) { $('#oct-read').innerHTML = '<div class="pend">卦限数据更新中</div>'; return; }
+    const host = $('#oct-read');
+    if (!host) return;
+    if (!mv.available) { host.innerHTML = '<div class="pend">卦限数据更新中</div>'; return; }
     const row = function (k, label, val, note) {
       return '<div class="axrow"><div class="axrow-t">' + label + '<span>' + val + '</span></div><p>' + note + '</p></div>';
     };
     const gc = mv.credit_gate || {};
     const liq = ax.liquidity || {};
     const inf = ax.inflation || {};
-    $('#oct-read').innerHTML =
+    host.innerHTML =
       '<div class="octhead">' + esc((mv.state || {}).headline || oct.headline || '') + '</div>' +
       '<div class="octname"><b>' + esc(oct.name) + '</b><span>' + esc(oct.meaning) + '</span></div>' +
       row('g', '增长轴', ax.growth ? ax.growth.label : '待定', esc((ax.growth || {}).note || '')) +
@@ -877,9 +1260,11 @@
   function renderPolicy() {
     const p = MV().policy || {};
     const host = $('#pol-chart');
+    const read = $('#pol-read');
+    if (!host && !read) return;
     if (!p.available) {
-      host.innerHTML = '<div class="chart-empty">政策强度数据待接入</div>';
-      $('#pol-read').innerHTML = '<div class="pend">' + esc(p.note || '') + '</div>';
+      if (host) host.innerHTML = '<div class="chart-empty">政策强度数据待接入</div>';
+      if (read) read.innerHTML = '<div class="pend">' + esc(p.note || '') + '</div>';
       return;
     }
     const line = { name: '政策强度', points: (p.series || []).map(function (x) { return [x.m, x.v]; }), color: cssVar('--accent') };
@@ -891,7 +1276,7 @@
     }).join('') +
       (stopped ? '<li class="miss">专项债进度：权重 0.2，<b>未知</b>（接口不可得，不重新归一）</li>' : '');
     // 证据不足时主页面不下定量标签，但仍保留走势与成分，供查看与复核
-    $('#pol-read').innerHTML = stopped
+    read.innerHTML = stopped
       ? '<div class="polbig stopped"><b>证据不足</b><span>本期不作定量判定</span>' +
         '<em>' + esc(p.degraded_reason || '') + '</em></div>' +
         '<ul class="rule">' + partsHTML + '</ul>' +
@@ -949,9 +1334,11 @@
 
   function renderToolbox() {
     const box = $('#toolbox');
+    if (!box) return;
     const tb = CFG.toolbox || [];
     const man = (DATA.manual || {}).items || {};
-    $('#tool-note').textContent = '复核 ' + ((DATA.manual || {}).updated || CFG.toolboxUpdated || '—') +
+    const tn = $('#tool-note');
+    if (tn) tn.textContent = '复核 ' + ((DATA.manual || {}).updated || CFG.toolboxUpdated || '—') +
       ' · 存准率自动抓取，其余按官方公告更新';
     box.innerHTML = tb.map(function (p) {
       return '<div class="tool ' + (p.tone || 'mid') + '"><div class="tool-h">' + p.pillar + '</div>' +
@@ -970,13 +1357,15 @@
 
   function renderCalendar() {
     const box = $('#calendar');
+    if (!box) return;
     const now = new Date();
     const list = (CFG.calendar || []).map(function (c) {
       const d = new Date(c.d + 'T00:00:00');
       return { c: c, d: d, days: Math.round((d - now) / 86400000), past: d < now };
     }).sort(function (a, b) { return a.d - b.d; });
     const next = list.filter(function (x) { return !x.past; })[0];
-    $('#cal-note').textContent = '排期为惯例区间，以官方公告为准 · 复核 ' + (CFG.calendarUpdated || '—');
+    const cn = $('#cal-note');
+    if (cn) cn.textContent = '排期为惯例区间，以官方公告为准 · 复核 ' + (CFG.calendarUpdated || '—');
     box.innerHTML = (next ? '<div class="calnext"><em>最近事件</em><b>' + next.c.t + '</b><span>' + next.c.d + '（' + next.days + ' 天后）· ' + next.c.note + '</span></div>' : '') +
       '<div class="calgrid">' + list.map(function (x) {
         return '<div class="calrow' + (x.past ? ' past' : '') + '"><span class="cd">' + x.c.d.slice(5) + '</span>' +
@@ -986,6 +1375,8 @@
 
   function renderChain() {
     const mv = MV(), p = mv.policy || {};
+    const box = $('#chain');
+    if (!box) return;
     const last = function (k) { const a = pts(k); return a && a.length ? a[a.length - 1][1] : null; };
     const pmi = last('pmi'), iac = last('credit_cum_yoy');
     const status = [
@@ -994,7 +1385,7 @@
       pmi == null ? '待接入' : 'PMI ' + n(pmi, 1) + '（' + (pmi >= 50 ? '扩张' : '收缩') + '）',
       (mv.erp || {}).available ? 'ERP ' + pct(mv.erp.pctile) + ' 分位' : '待接入'
     ];
-    $('#chain').innerHTML = '<div class="chaingrid">' + (CFG.chain || []).map(function (c, i) {
+    box.innerHTML = '<div class="chaingrid">' + (CFG.chain || []).map(function (c, i) {
       return '<div class="chainnode"><div class="ch-k">' + c.k + '</div><div class="ch-n">' + c.n + '</div>' +
         '<div class="ch-s">' + status[i] + '</div><div class="ch-d">时滞 ' + c.delay + '</div>' +
         '<p>' + c.read + '</p></div>' + (i < 3 ? '<i class="chainarrow">→</i>' : '');
@@ -1179,6 +1570,7 @@
   function renderEvents() {
     const ind = MV().industry || {};
     const box = $('#evtable');
+    if (!box) return;
     if (!ind.available) {
       box.innerHTML = '<tbody><tr><td>行业数据待接入</td></tr></tbody>';
       $('#ev-count').textContent = '';
@@ -1291,6 +1683,7 @@
 
   function renderStageMap() {
     const box = $('#stagemap');
+    if (!box) return;
     if (!industryItems().length) { box.innerHTML = '<div class="pend">行业数据待接入</div>'; return; }
     const sp = industrySplit();
     box.innerHTML = '<div class="stages">' + (CFG.stages || []).map(function (s) {
@@ -1310,6 +1703,7 @@
 
   function renderLifecycle() {
     const box = $('#lifecycle');
+    if (!box) return;
     const items = industryItems();
     if (!items.length) { box.innerHTML = '<div class="pend">行业数据待接入</div>'; return; }
     const order = ['趋势跟踪', '困境反转', '超跌反弹', '高拥挤筑顶', '弱势整理'];
@@ -1330,6 +1724,8 @@
   }
 
   function renderCrowd() {
+    const box = $('#crowd');
+    if (!box) return;
     const C = (DATA.factors || {}).crowd || {};
     const item = function (k, v, sub) {
       const p = isNil(v) ? 0 : Math.max(2, Math.round(v * 100));
@@ -1337,7 +1733,7 @@
       return '<div class="gitem"><em>' + k + '</em><b>' + (isNil(v) ? '—' : p + '%') + '</b>' +
         '<div class="gbar"><i class="' + cls + '" style="width:' + p + '%"></i></div><span>' + sub + '</span></div>';
     };
-    $('#crowd').innerHTML = '<div class="gauge">' +
+    box.innerHTML = '<div class="gauge">' +
       item('成交额分位（三年）', C.turnover_pctile_3y, 'MA20 成交额分位') +
       item('波动率分位（一年）', C.vol_pctile_1y, '沪深 300 60 日年化') +
       item('成交集中度分位', C.conc_pctile_3y, '沪深 300 占两市成交 ' + (isNil(C.conc_pct) ? '—' : C.conc_pct + '%')) +
@@ -1346,6 +1742,7 @@
 
   function renderConflicts() {
     const box = $('#conflicts');
+    if (!box) return;
     const items = industryItems();
     if (!items.length) { box.innerHTML = '<div class="pend">行业数据待接入</div>'; return; }
     const sp = industrySplit();
@@ -1366,6 +1763,8 @@
 
   /* ---------------- 页脚 ---------------- */
   function renderFoot() {
+    const fsrc = $('#foot-src'), fnote = $('#foot-note'), fpend = $('#foot-pending');
+    if (!fsrc && !fnote && !fpend) return;
     const srcs = [];
     Object.keys(DATA.dims || {}).forEach(function (k) {
       ['official', 'highfreq'].forEach(function (s) {
@@ -1373,24 +1772,29 @@
       });
     });
     const extra = ['申万指数', '东方财富', '上交所', '美国财政部'];
-    $('#foot-src').textContent = uniq(srcs.concat(extra)).join('　·　');
+    if (fsrc) fsrc.textContent = uniq(srcs.concat(extra)).join('　·　');
 
-    $('#foot-note').innerHTML =
+    if (fnote) fnote.innerHTML =
       '序列窗口：日频 250 个交易日、月频 48–84 个月；涨跌颜色遵循 A 股习惯（红涨绿跌），因子与强度的正负不代表涨跌。' +
       '三轴：增长=工业增加值同比 3MA 或 PMI 连续 2 月 > 50；通胀=0.4CPI+0.6PPI 的 3MA；流动性=M1−M2 或 M1−PPI。' +
       '库存：需求=工业增加值方向，库存=名义工业增长方向（产成品存货接口不可得，以量价合成代理）。' +
       'IR 为自算年化口径；行业估值分位以价格分位代理。';
 
+    if (!fpend) return;
     const pend = [];
     ((MV().industry || {}).missed || []).forEach(function (x) { pend.push('行业未取到：' + x); });
-    if ((MV().policy || {}).missing) pend.push('政策指数：' + MV().policy.missing);
+    if ((MV().policy || {}).missing) {
+      const _m = MV().policy.missing;
+      const _k = (typeof _m === 'object' && _m) ? Object.keys(_m).filter(function (x) { return !/^\d+$/.test(x); }) : [];
+      pend.push('政策指数：' + (_k.length ? _k.slice(0, 4).join('、') : '部分分项未取到'));
+    }
     ((MV().style || {}).signals || []).forEach(function (s) {
       if (!s.available) pend.push('风格信号未接入：' + s.id + '（' + s.detail + '）');
     });
     (DATA.errors || []).forEach(function (e) {
       pend.push('<span class="warn">' + Object.keys(e).map(function (k) { return k + '：' + String(e[k]).slice(0, 46); }).join('') + '</span>');
     });
-    $('#foot-pending').innerHTML = pend.length ? pend.slice(0, 6).map(function (x) { return '· ' + x; }).join('<br>') : '无';
+    fpend.innerHTML = pend.length ? pend.slice(0, 6).map(function (x) { return '· ' + x; }).join('<br>') : '无';
   }
 
   /* ---------------- 左侧导航：滚动联动高亮 ---------------- */
@@ -1430,35 +1834,57 @@
   /* ---------------- 主题 ---------------- */
   function applyTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
-    $('#btn-theme').textContent = t === 'dark' ? '日间' : '夜间';
+    const btm = $('#btn-theme');
+    if (btm) btm.textContent = t === 'dark' ? '日间' : '夜间';
     localStorage.setItem('macro-theme', t);
     if (DATA) renderAll();
   }
 
   function renderAll() {
     if (!DATA) return;
+    // 详情页模式：只渲染本页相关的详情区块，跳过首页整套模块
+    const page = document.body.getAttribute('data-page');
+    if (page === 'sector') {
+      renderTop(); renderFoot();
+      renderIndustryVerdict(); renderEvents(); renderStageMap();
+      renderLifecycle(); renderCrowd(); renderConflicts();
+      return;
+    }
+    if (page === 'autonomy') {
+      renderTop(); renderFoot();
+      renderAutoFramework(); renderAutoDetail();
+      return;
+    }
+    if (page === 'indicators') {
+      renderTop(); renderFoot();
+      renderDims();
+      return;
+    }
+    if (page === 'cycle') {
+      renderTop(); renderFoot();
+      renderCube(); renderOctRead(); renderKitchin(); renderCycles();
+      return;
+    }
+    if (page === 'policy') {
+      renderTop(); renderFoot();
+      renderPolicy(); renderToolbox(); renderCalendar(); renderChain();
+      return;
+    }
+    if (page === 'asset') {
+      renderTop(); renderFoot();
+      renderFactors(); renderBudget(); renderStyle(); renderErp(); renderTrend();
+      return;
+    }
     renderTop();
     renderTopCards();
-    renderDims();
-    renderCube();
-    renderOctRead();
-    renderKitchin();
-    renderCycles();
-    renderPolicy();
-    renderToolbox();
-    renderCalendar();
-    renderChain();
-    renderFactors();
-    renderBudget();
-    renderStyle();
-    renderErp();
-    renderTrend();
-    renderEvents();
-    renderIndustryVerdict();
-    renderStageMap();
-    renderLifecycle();
-    renderCrowd();
-    renderConflicts();
+    renderDimSummary();
+    renderCycleSummary();
+    renderPolicySummary();
+    renderAssetSummary();
+    renderDoubleHit();
+    renderStrategyCards();
+    renderAutoFramework();
+    renderAutoCards();
     renderFoot();
   }
 
@@ -1576,7 +2002,7 @@
     let done = false;
     try {
       let j = {};
-      try { j = await (await fetch('api/refresh?force=1', { method: 'POST' })).json(); } catch (e) { j = { status: 'error' }; }
+      try { j = await (await fetch(BASE + 'api/refresh?force=1', { method: 'POST' })).json(); } catch (e) { j = { status: 'error' }; }
       if (j.status && j.status !== 'error') {
         if (j.status === 'started' || j.status === 'running') {
           toast('已启动抓取，约 2–4 分钟完成，完成后页面自动更新（含行业层）');
@@ -1607,12 +2033,16 @@
   /* ---------------- 初始化 ---------------- */
   function init() {
     applyTheme(localStorage.getItem('macro-theme') || 'dark');
-    $('#btn-theme').addEventListener('click', function () {
+    const bt = $('#btn-theme');
+    if (bt) bt.addEventListener('click', function () {
       applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
-    $('#btn-refresh').addEventListener('click', manualRefresh);
-    $('#scrim').addEventListener('click', closeDrawer);
-    $('#d-close').addEventListener('click', closeDrawer);
+    const br = $('#btn-refresh');
+    if (br) br.addEventListener('click', manualRefresh);
+    const sc = $('#scrim');
+    if (sc) sc.addEventListener('click', closeDrawer);
+    const dc = $('#d-close');
+    if (dc) dc.addEventListener('click', closeDrawer);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
 
     const search = $('#ev-search');
@@ -1637,6 +2067,7 @@
     });
 
     initRail();
+    loadAuto();
     poll(true);
   }
 
